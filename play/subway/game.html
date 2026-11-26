@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<!--
+    /play/subway/game.html — IFRAME CONTENT
+
+    Esse HTML roda DENTRO de um <iframe> em /play/subway/index.html (parent).
+    Por que iframe: o bundle Phaser foi originalmente compilado pra rodar em
+    iframe (tem references a window.parent.GAME_CONFIG, window.parent.loadingBar
+    etc.). Quando rodava em top-level, alguns browsers (Edge com Tracking
+    Prevention) bloqueavam silenciosamente a execucao. Voltando ao design
+    original = iframe = same-origin, funciona em todos os browsers.
+
+    Divisao de responsabilidades:
+      PARENT (index.html)          IFRAME (este arquivo)
+      ─────────────────────        ──────────────────────
+      ✓ Auth/Sanctum               ✓ Carrega Phaser bundle
+      ✓ /api/config/subway/real    ✓ Renderiza canvas do jogo
+      ✓ window.bet, .xmeta, etc.   ✓ HUD: META R$ XX,XX
+      ✓ window.GAME_CONFIG         ✓ pauseGame/resumeGame (canvas local)
+      ✓ window.loadingBar          ✓ chama window.parent.winGame quando ganha
+      ✓ Modais win/lose/endbet
+      ✓ Watchdog de boot
+      ✓ Tela de erro
+
+    Comunicacao parent ↔ iframe:
+      - SAME-ORIGIN: ambos podem ler/escrever no window do outro diretamente.
+      - Iframe usa window.parent.X (igual o bundle Phaser ja faz).
+      - Parent usa iframe.contentWindow.X / iframe.contentDocument.X.
+      - Sem postMessage — same origin nao precisa.
+-->
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport"
+        content="height=device-height, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Subway — Game Frame</title>
+
+    <!-- i18n helpers (window.gmoney / window.gsymbol) — moeda do clone. Same-origin, funciona no iframe.
+         ?v=2: fura o cache immutable de 1 ano do navegador (bumpar junto com o index.html). -->
+    <script src="/play/subway/game-i18n.js?v=3"></script>
+
+    <!-- IDIOMA/TEXTOS do jogo Phaser vêm do SERVIDOR: /api/game-lang/subway
+         monta o dicionário em TEMPO REAL (idioma do clone lido do BANCO +
+         textos editados no painel), com ETag+no-cache. Nada derivado em disco,
+         nada preso em cache de CDN/navegador. Reescrevemos fetch/XHR porque o
+         bundle (ofuscado) pede os lang-*.json estáticos por conta própria.
+         FALLBACK: rota falhou → arquivo estático original (nunca pior que antes). -->
+    <script>
+    (function () {
+      try {
+        var LANG_API = '/api/game-lang/subway?src=play';
+        // FAIL-OPEN: a rota só é usada DEPOIS de provar que devolve JSON
+        // (probe abaixo). Rota ausente/quebrada — inclusive o catch-all do
+        // Laravel devolvendo HTML com 200 — deixa o jogo nos estáticos, como
+        // sempre foi. O jogo NUNCA quebra por causa da rota.
+        var API_OK = false;
+        try {
+          if (window.fetch) {
+            window.fetch(LANG_API).then(function (r) {
+              var ct = (r && r.headers && r.headers.get && (r.headers.get('content-type') || '')) || '';
+              if (!r || !r.ok || ct.indexOf('json') === -1) return;
+              return r.text().then(function (t) {
+                if (t && t.charAt(0) === '{') API_OK = true;
+              });
+            }).catch(function () {});
+          }
+        } catch (e) {}
+        var isLangUrl = function (u) {
+          return typeof u === 'string'
+            && (u.indexOf('lang-pt-br.json') !== -1 || u.indexOf('lang-en.json') !== -1);
+        };
+        if (window.fetch) {
+          var of = window.fetch;
+          window.fetch = function (input, init) {
+            var orig = input, swapped = false;
+            try {
+              if (API_OK) {
+                if (typeof input === 'string' && isLangUrl(input)) { input = LANG_API; swapped = true; }
+                else if (input && input.url && isLangUrl(input.url)) { input = new Request(LANG_API, input); swapped = true; }
+              }
+            } catch (e) {}
+            var p = of.call(this, input, init);
+            if (!swapped) return p;
+            // Cinto extra: resposta não-JSON/erro → estático original.
+            return p.then(function (res) {
+              var ct = (res && res.headers && res.headers.get && (res.headers.get('content-type') || '')) || '';
+              return (res && res.ok && ct.indexOf('json') !== -1) ? res : of.call(window, orig, init);
+            }).catch(function () {
+              return of.call(window, orig, init);
+            });
+          };
+        }
+        var oo = XMLHttpRequest.prototype.open; // Phaser 3 usa XHR pra JSON
+        XMLHttpRequest.prototype.open = function (m, u) {
+          try { if (API_OK && isLangUrl(u)) u = LANG_API; } catch (e) {}
+          return oo.apply(this, [m, u].concat([].slice.call(arguments, 2)));
+        };
+      } catch (e) {}
+    })();
+    </script>
+
+    <style>
+        /* Reset minimo — body/html ocupa todo o iframe */
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            background: transparent; /* parent tem o splash atras */
+            overflow: hidden;
+            --hud-right: max(10px, env(safe-area-inset-right));
+            --hud-money-top: calc(env(safe-area-inset-top) + clamp(94px, 13vh, 116px));
+            --hud-meta-top: calc(var(--hud-money-top) + clamp(48px, 6.4vh, 58px));
+            --hud-card-bg: rgba(20, 20, 20, 0.50);
+        }
+
+        /* Canvas do Phaser ocupa tudo */
+        canvas {
+            display: block;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* HUD: card "META: R$ XX,XX" no canto superior direito.
+           Esses estilos foram movidos do parent (index.html) — o bundle
+           manipula .meta/.container-fill-meta via document.getElementsByClassName,
+           entao precisam estar no MESMO documento que o bundle (iframe). */
+        .container-fill-meta {
+            position: fixed;
+            top: var(--hud-meta-top);
+            right: var(--hud-right);
+            height: fit-content;
+            z-index: 99998;
+            pointer-events: none;
+        }
+        .meta {
+            color: #22c55e;
+            font-weight: 700;
+            font-size: inherit;
+            font-family: 'Lilita One', cursive;
+        }
+        .meta-text {
+            margin-left: 0.4em;
+            color: #22c55e;
+            font-weight: 700;
+            font-size: inherit;
+            font-family: 'Lilita One', cursive;
+        }
+        .into-container-fill-meta {
+            position: relative;
+            width: 100%;
+            height: fit-content;
+            z-index: 999;
+        }
+        .meta-card {
+            width: max-content;
+            min-width: clamp(150px, 38vw, 230px);
+            max-width: calc(100vw - 24px);
+            background-color: var(--hud-card-bg);
+            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(8px);
+            color: #fff;
+            z-index: 99998;
+            padding: clamp(8px, 1.7vw, 12px) clamp(12px, 3vw, 18px);
+            text-align: center;
+            font-family: 'Lilita One', cursive;
+            font-size: clamp(0.92rem, 3vw, 1.22rem);
+            font-weight: 400;
+            line-height: 1.1;
+            border-radius: 13px;
+            position: static;
+            display: block;
+            border: none;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+            animation: metaPulse 2.4s ease-in-out infinite;
+            transition: font-size 0.2s ease;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        /* Pulse mais sutil — chama atenção sem irritar */
+        @keyframes metaPulse {
+            0%, 100% { transform: scale(1);    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); }
+            50%      { transform: scale(1.025); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35); }
+        }
+        /* Override forçado: meta fica escondida durante a intro ("APERTE PARA COMEÇAR").
+           A classe é removida via JS quando detectamos o primeiro toque/click do jogador. */
+        #metaCard.meta-card-hidden-until-start,
+        #moneyOverlay.hud-hidden-until-start {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+        }
+
+        /* Overlay "R$" — sempre visível, cobre o "0,00⭐" do HUD nativo do canvas Phaser. */
+        #moneyOverlay {
+            position: fixed;
+            top: var(--hud-money-top);
+            right: var(--hud-right);
+            z-index: 99999;
+            background: rgba(20, 20, 20, 0.50);
+            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+            height: clamp(38px, 5.2vh, 46px);
+            padding: 0 clamp(13px, 2.6vw, 18px);
+            color: #fff;
+            font-family: 'Lilita One', cursive;
+            font-size: clamp(1.18rem, 4vw, 1.65rem);
+            line-height: 1;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+            pointer-events: none;
+            min-width: clamp(118px, 28vw, 148px);
+            text-align: right;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            white-space: nowrap;
+        }
+        #moneyOverlay .mo-rs { color: #fff; margin-right: 6px; }
+        #moneyOverlay .mo-val { color: #22c55e; }
+        @media (max-width: 420px) {
+            html, body {
+                --hud-right: max(8px, env(safe-area-inset-right));
+                --hud-money-top: calc(env(safe-area-inset-top) + 92px);
+                --hud-meta-top: calc(var(--hud-money-top) + 44px);
+            }
+            .meta-card { min-width: 142px; }
+            #moneyOverlay { min-width: 112px; }
+        }
+        @media (max-height: 560px) and (orientation: landscape) {
+            html, body {
+                --hud-money-top: calc(env(safe-area-inset-top) + 78px);
+                --hud-meta-top: calc(var(--hud-money-top) + 42px);
+            }
+            .meta-card { font-size: 0.9rem; padding: 7px 12px; min-width: 138px; }
+            #moneyOverlay { font-size: 1.14rem; height: 36px; padding: 0 12px; min-width: 108px; }
+        }
+        /* Media queries removidas — eram resquicio do design antigo com
+           posicionamento em px fixo que sobrescrevia o novo top: max(30vh,
+           200px). Como agora usamos:
+             - clamp(0.9rem, 2.4vw, 1.2rem) → font-size escala automatico
+             - max(30vh, 200px) → top escala automatico, com floor seguro
+             - max-width: calc(100vw - 16px) → nunca passa do viewport
+           Nao precisamos mais de breakpoints manuais.
+
+           Em landscape mobile (telas baixas), max(30vh, 200px) escolhe 200px
+           — fica abaixo do HUD do Phaser sem sair da tela. */
+
+        /* ═══════════════════════════════════════════════════════════════
+           Botão "Retirar 🤑" — estilos completos migrados do parent.
+           Inicia OCULTO (display:none); o bundle Phaser controla a
+           visibilidade via JS (`btnSair().style.display = 'block'`)
+           quando o jogador atinge a meta. Migrar pro iframe foi necessario
+           porque antes o bundle mexia num stub invisivel no iframe enquanto
+           o botao real ficava no parent — usuario nunca via aparecer.
+           ═══════════════════════════════════════════════════════════════ */
+        button#sair {
+            position: fixed;
+            display: none;
+            top: 260px;
+            right: 2px;
+            background: whitesmoke;
+            color: #22c55e;
+            padding: 0.7rem;
+            font-family: 'Lilita One', cursive;
+            font-size: 1.4rem;
+            font-weight: 400;
+            text-align: center;
+            cursor: pointer;
+            border: none;
+            width: max-content;
+            height: fit-content;
+            border-radius: 10px;
+            z-index: 100000;
+            border-bottom-right-radius: 0px;
+            border-top-right-radius: 0px;
+            animation: spinIn 1s ease-out;
+        }
+        @keyframes spinIn {
+            0%   { transform: rotate(-360deg) scale(0.5); opacity: 0; }
+            50%  { transform: rotate(-180deg) scale(0.8); opacity: 0.7; }
+            100% { transform: rotate(0deg) scale(1); opacity: 1; }
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50%      { transform: scale(1.05); }
+        }
+        button#sair.pulsing {
+            animation: spinIn 1s ease-out, pulse 1.2s ease-in-out infinite 1s;
+        }
+        @media (max-width: 910px) {
+            button#sair { font-size: 1.3rem; padding: 0.6rem; right: 1px; top: 240px; }
+        }
+        @media (max-height: 719px) {
+            button#sair { font-size: 1.35rem; padding: 0.7rem; right: 1px; top: 250px; }
+        }
+        @media (max-width: 599px) {
+            button#sair {
+                font-size: 1.4rem; padding: 0.5rem; right: 0px; top: 220px;
+                border-bottom-right-radius: 10px; border-top-right-radius: 10px; margin-right: 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Overlay que mostra "R$" antes do valor monetário do HUD nativo.
+         Posicionado sobre a área onde o Phaser desenha "0,00⭐" no canvas.
+         JS abaixo atualiza .mo-val lendo window.acumulado. -->
+    <div id="moneyOverlay" class="hud-hidden-until-start">
+        <span class="mo-rs">R$</span><span class="mo-val">0,00</span>
+    </div>
+
+    <!-- HUD: card META que o bundle Phaser atualiza via .meta className.
+         Inicia escondido (display:none); o bundle (dentro de dependencies.bundle.js)
+         seta display:flex e atualiza .innerHTML quando o jogo comeca.
+         A classe `meta-card-hidden-until-start` SOBRESCREVE com !important
+         pra evitar que o bundle exiba durante a intro screen ("APERTE PARA COMEÇAR").
+         É removida no primeiro touch/click via JS abaixo. -->
+    <div class="container-fill-meta meta-card-hidden-until-start" id="metaCard" style="display:none">
+        <div class="into-container-fill-meta">
+            <div class="meta-card">
+                <span data-i18n="hud_meta">🎯 META:</span>
+                <span class="meta-text">
+                    <span class="meta-sym">R$</span>
+                    <span class="meta"></span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!--
+        ════════════════════════════════════════════════════════════════════
+        STUBS DOM PRO BUNDLE PHASER
+        ════════════════════════════════════════════════════════════════════
+        O bundle foi compilado pra /presell/subway/index.html que tinha esses
+        elementos. Sem eles, o bundle quebrava em runtime — por exemplo:
+        HudSystem.gameover faz `document.querySelector('button#sair').remove()`
+        e dava `Cannot read properties of null (reading 'remove')`.
+
+        Estes elementos sao STUBS INVISIVEIS (visibility:hidden + position
+        absoluta off-screen) — o bundle os manipula sem erro, mas o usuario
+        nao ve. A UI visivel (modais de vitoria/derrota) vem do PARENT via
+        callbacks winGame()/loseGame() que ja funcionam.
+        ════════════════════════════════════════════════════════════════════
+    -->
+    <!-- ════════════════════════════════════════════════════════════════════
+         Botão "Retirar 🤑" — VISIVEL pro usuario (nao mais stub).
+         Inicia oculto via CSS (display:none). O bundle Phaser:
+           - Mostra (style.display = 'block') quando o jogador atinge a meta
+           - Esconde no gameover (HudSystem.gameover faz .remove() ou hide)
+
+         onclick aponta pro `showDirectWinModal` do parent — funcao que
+         executa o win flow completo (modal de vitoria + POST /api/games/
+         subway/win). O bundle TAMBEM anexa addEventListener('click', ...)
+         neste botao via Phaser, entao ambos os caminhos rodam — desde que
+         showDirectWinModal seja idempotente (eh, porque chama gameSession
+         Control.gameFinished que marca a sessao como encerrada).
+         ════════════════════════════════════════════════════════════════════ -->
+    <button id="sair" data-i18n="hud_withdraw" onclick="window.parent.showDirectWinModal && window.parent.showDirectWinModal()">Retirar 🤑</button>
+
+    <!--
+        ════════════════════════════════════════════════════════════════════
+        STUBS DOM PRO BUNDLE PHASER (sem o button#sair que migrou pra cima)
+        ════════════════════════════════════════════════════════════════════
+        O bundle foi compilado pra /presell/subway/index.html que tinha mais
+        elementos. Sem eles, o bundle quebrava em runtime — por exemplo:
+        HudSystem.gameover faz `document.getElementById('loseModal').remove()`
+        e dava `Cannot read properties of null (reading 'remove')`.
+
+        Estes elementos sao STUBS INVISIVEIS (off-screen + hidden) — o bundle
+        manipula sem erro, mas o usuario nao ve. A UI visivel (modais de
+        vitoria/derrota) vem do PARENT via callbacks winGame()/loseGame().
+        ════════════════════════════════════════════════════════════════════
+    -->
+    <div id="phaser-bundle-stubs" style="position:fixed; left:-9999px; top:-9999px; width:1px; height:1px; overflow:hidden; visibility:hidden; pointer-events:none;">
+        <!-- Modais do bundle — versao /presell/. Nao sao mostrados ao usuario,
+             so existem pra que getElementById nao retorne null. Os modais
+             reais sao os do PARENT (winModal, loseModal, endBetModal) que
+             aparecem via window.parent.winGame()/loseGame(). -->
+        <div id="cashOutModal"></div>
+        <div id="loseModal"></div>
+        <div id="loseLoggedModal"></div>
+        <div id="winLoggedModal"></div>
+
+        <!-- Texto de "Carregando" do presell. No nosso fluxo o "Carregando"
+             vive no parent (#message). Stub pra bundle nao quebrar. -->
+        <div id="message"></div>
+
+        <!-- Valores que o bundle escreve durante cashout/win. Se ele atualiza
+             aqui sem erro, a gente le com window.parent.querySelector ou
+             ignora — quem mostra valor pro usuario eh o modal do parent. -->
+        <span id="cashOutValue"></span>
+        <span id="winLoggedValue"></span>
+    </div>
+
+    <script>
+        /**
+         * BOOTSTRAP DO IFRAME
+         *
+         * Sequencia:
+         *   1. Espera parent estar pronto (parent.__GAME_FRAME_READY__ = true)
+         *      — significa que getData() do parent ja terminou e setou
+         *      bet/xmeta/GAME_CONFIG/winGame/loseGame.
+         *   2. Copia esses globais pra ESTE window (iframe) — porque o bundle
+         *      Phaser usa references "bare" como `bet * xmeta` que esperam
+         *      ler do window local, nao window.parent.
+         *   3. Carrega scripts auxiliares (game-session-control, money-patcher,
+         *      speed-injector) no iframe.
+         *   4. Carrega boot.js que entao baixa dependencies.bundle.js + index.js.
+         *   5. Phaser inicia, renderiza canvas, dirige loadingBar (no parent)
+         *      e dispara winGame/loseGame (no parent) quando aposta encerra.
+         *
+         * Timeout de seguranca: se parent nao ficar pronto em 30s, reporta
+         * erro pro parent que mostra showErrorScreen.
+         */
+        (function bootstrapIframe() {
+            'use strict';
+
+            const READY_TIMEOUT_MS = 30000;
+            const startedAt = Date.now();
+
+            function reportError(reason) {
+                console.error('[game-iframe] erro fatal:', reason);
+                try {
+                    if (window.parent && typeof window.parent.__onGameFrameError__ === 'function') {
+                        window.parent.__onGameFrameError__(reason);
+                    }
+                } catch (_) { /* defensivo */ }
+            }
+
+            function waitForParent() {
+                // Parent sinaliza prontidao setando essa flag apos getData()
+                if (window.parent && window.parent.__GAME_FRAME_READY__ === true) {
+                    return syncGlobalsAndLoad();
+                }
+                if (Date.now() - startedAt > READY_TIMEOUT_MS) {
+                    return reportError('timeout aguardando dados do parent (30s)');
+                }
+                setTimeout(waitForParent, 50);
+            }
+
+            function syncGlobalsAndLoad() {
+                try {
+                    const p = window.parent;
+
+                    // Variaveis que o bundle usa como "bare references"
+                    // (ex: `var meta = bet * xmeta` dentro de dependencies.bundle.js).
+                    // Precisam existir no window LOCAL do iframe.
+                    window.bet           = p.bet;
+                    window.xmeta         = p.xmeta;
+                    window.playerSpeed   = p.playerSpeed;
+                    window.PLAYER_SPEED  = p.PLAYER_SPEED;
+                    window.coinRate      = p.coinRate;
+                    window.coinRateType  = p.coinRateType;
+                    window.coinRateValue = p.coinRateValue;
+                    window.isLoggedIn    = p.isLoggedIn;
+
+                    // GAME_CONFIG — bundle acessa tanto local quanto via window.parent.
+                    // Compartilhar a MESMA referencia evita divergencia de estado.
+                    window.GAME_CONFIG = p.GAME_CONFIG;
+
+                    // Funcoes de outcome — bundle chama winGame(valor) sem prefixo.
+                    // Delegamos pro parent que tem a logica de modal + API.
+                    window.winGame  = function () { return p.winGame.apply(p, arguments); };
+                    window.loseGame = function () { return p.loseGame.apply(p, arguments); };
+
+                    // gameSessionControl — pode ser referenciado pelo bundle ou
+                    // pelos scripts auxiliares. Deixa apontar pra mesma instancia
+                    // do parent se ja existe (compat); senao sera criada por
+                    // game-session-control.js neste iframe.
+                    if (p.gameSessionControl) {
+                        window.gameSessionControl = p.gameSessionControl;
+                    }
+
+                    // loadingBar — bundle pode usar tanto window.loadingBar (bare)
+                    // quanto window.parent.loadingBar. Compartilhamos a mesma
+                    // instancia do parent (que foi criada por loading.js) pra
+                    // que setProgress() do bundle realmente atualize a barra
+                    // visivel no parent.
+                    if (p.loadingBar) {
+                        window.loadingBar = p.loadingBar;
+                    }
+
+                    // ════════════════════════════════════════════════════════════
+                    // PokiSDK stub completo
+                    // ════════════════════════════════════════════════════════════
+                    // O bundle Phaser foi compilado pra Poki.com (rede de games)
+                    // e referencia window.PokiSDK pra inserir comerciais entre
+                    // partidas. Sem Poki SDK real, o bundle quebrava com:
+                    //   "Cannot read properties of undefined (reading '_skipVideo')"
+                    //   at _0x35b489.commercialBreak
+                    //
+                    // O game.js carregado no parent cria UMA stub, mas:
+                    //   1. Esta no parent, nao acessivel ao bundle dentro do iframe
+                    //   2. handleAutoResolvePromise resolve com undefined (nao com
+                    //      objeto {_skipVideo: true} que o bundle espera)
+                    //
+                    // Aqui criamos um stub COMPLETO no iframe — todos os metodos
+                    // que o bundle conhece, retornando shapes corretas. Como nao
+                    // queremos rodar ads (jogo monetiza por aposta, nao Poki),
+                    // commercialBreak/rewardedBreak resolvem como "ad foi pulado".
+                    window.PokiSDK = {
+                        // Init e suas variantes — resolvem indicando "sem ad blocker"
+                        init:               function () { return Promise.resolve(false); },
+                        initWithVideoHB:    function () { return Promise.resolve(false); },
+
+                        // Ad breaks — chave pra evitar o erro _skipVideo
+                        commercialBreak:    function () { return Promise.resolve({ _skipVideo: true }); },
+                        rewardedBreak:      function () { return Promise.resolve(false); },
+                        displayAd:          function () { return Promise.resolve(); },
+                        destroyAd:          function () {},
+
+                        // Telemetria — no-ops
+                        gameLoadingStart:    function () {},
+                        gameLoadingFinished: function () {},
+                        gameLoadingProgress: function () {},
+                        gameInteractive:     function () {},
+                        gameplayStart:       function () {},
+                        gameplayStop:        function () {},
+                        roundStart:          function () {},
+                        roundEnd:            function () {},
+                        happyTime:           function () {},
+                        muteAd:              function () {},
+                        customEvent:         function () {},
+                        sendHighscore:       function () {},
+                        getLeaderboard:      function () { return Promise.resolve({}); },
+
+                        // Debug e config — no-ops
+                        setDebug:                       function () {},
+                        setPlayerAge:                   function () {},
+                        togglePlayerAdvertisingConsent: function () {},
+                        toggleNonPersonalized:          function () {},
+                        setConsentString:               function () {},
+                        logError:                       function () {},
+                        setDebugTouchOverlayController: function () {},
+                        disableProgrammatic:            function () {},
+
+                        // Marca como ad blocker presente — boot.js trata adBlocker:true
+                        // como caminho normal e nao tenta usar metodos que nao existem.
+                        adBlockerOn: true,
+                    };
+
+                    console.log('[game-iframe] globais sincronizados:', {
+                        bet: window.bet, xmeta: window.xmeta, playerSpeed: window.playerSpeed,
+                        hasLoadingBar: !!window.loadingBar, hasPokiSDK: !!window.PokiSDK
+                    });
+
+                    loadAuxScripts();
+                } catch (e) {
+                    reportError('falha ao sincronizar globais: ' + (e && e.message));
+                }
+            }
+
+            /**
+             * Carrega script com timeout + retry.
+             * Mesma logica do boot.js mas autocontida pra nao depender de
+             * funcoes externas durante o bootstrap do iframe.
+             */
+            function loadScriptWithRetry(src, label, timeoutMs, retries) {
+                return new Promise(function (resolve, reject) {
+                    let attempt = 0;
+                    function tryOnce() {
+                        attempt++;
+                        const bust = attempt > 1
+                            ? (src.indexOf('?') >= 0 ? '&' : '?') + '_a=' + attempt + '&_t=' + Date.now()
+                            : '';
+                        console.log('[game-iframe.loader]', label, 'tentativa', attempt, '/', retries + 1);
+                        const s = document.createElement('script');
+                        let done = false;
+                        const timer = setTimeout(function () {
+                            if (done) return;
+                            done = true;
+                            console.warn('[game-iframe.loader]', label, 'timeout');
+                            try { s.remove(); } catch (_) {}
+                            retryOrFail(new Error('timeout'));
+                        }, timeoutMs);
+                        s.onload = function () {
+                            if (done) return;
+                            done = true;
+                            clearTimeout(timer);
+                            console.log('[game-iframe.loader]', label, 'OK');
+                            resolve();
+                        };
+                        s.onerror = function () {
+                            if (done) return;
+                            done = true;
+                            clearTimeout(timer);
+                            try { s.remove(); } catch (_) {}
+                            retryOrFail(new Error('onerror'));
+                        };
+                        s.src = src + bust;
+                        document.head.appendChild(s);
+                    }
+                    function retryOrFail(err) {
+                        if (attempt > retries) return reject(err);
+                        setTimeout(tryOnce, 400 * Math.pow(3, attempt - 1));
+                    }
+                    tryOnce();
+                });
+            }
+
+            async function loadAuxScripts() {
+                // Esses 3 scripts manipulam DOM e estado — moveram do parent
+                // pro iframe pois agora o canvas + .meta vivem aqui.
+                const aux = [
+                    ['/play/subway/game-session-control.js', 'game-session-control'],
+                    ['/play/subway/money-patcher.js',        'money-patcher'],
+                    ['/play/subway/speed-injector.js',       'speed-injector']
+                ];
+                try {
+                    for (const [src, label] of aux) {
+                        await loadScriptWithRetry(src, label, 10000, 3);
+                    }
+                    // Por ultimo, boot.js — que dispara o download de
+                    // dependencies.bundle.js (2.4MB) e index.js (910KB) e
+                    // inicializa Phaser.
+                    await loadScriptWithRetry('/play/subway/js/boot.js', 'boot', 15000, 3);
+                    console.log('[game-iframe] cadeia de scripts carregada com sucesso');
+
+                    // Avisa o parent que os scripts carregaram (parent pode
+                    // entao desarmar o BootWatchdog quando o canvas aparecer).
+                    if (window.parent && typeof window.parent.__onGameFrameScriptsLoaded__ === 'function') {
+                        window.parent.__onGameFrameScriptsLoaded__();
+                    }
+
+                    // Inicia watchdog que garante o botao Retirar aparecer
+                    // quando jogador bater a meta. Ver doc na funcao.
+                    startMetaWatchdog();
+                } catch (err) {
+                    reportError('falha ao carregar scripts do jogo: ' + (err && err.message));
+                }
+            }
+
+            /**
+             * METADATA WATCHDOG
+             * ─────────────────
+             * O bundle Phaser DEVERIA mostrar o botao #sair quando o jogador
+             * acumula coins suficientes pra bater a meta. Mas o codigo
+             * interno do bundle eh obfuscado e nao temos garantia de que ele
+             * sempre roda — em alguns gameovers / pauses / colisoes o show
+             * pode falhar.
+             *
+             * Esta funcao roda em paralelo um polling de 400ms que checa:
+             *   window.acumulado  (declarado em deps.bundle.js prelude)
+             *   window.meta       (= bet * xmeta, tambem do prelude)
+             *
+             * Quando acumulado >= meta:
+             *   - garante button#sair com display:block (fallback se bundle
+             *     nao mostrou)
+             *   - dispara animacao de "shake" pra chamar atencao
+             *   - evita esconder se bundle ja mostrou (sem flicker)
+             *
+             * Polling para automaticamente quando o jogo encerra (gameover
+             * ou Retirar clicado) pra nao consumir CPU desnecessario.
+             */
+            function startMetaWatchdog() {
+                console.log('[meta-watchdog] iniciado');
+                let metaJaAtingida = false;
+                let stopped = false;
+
+                // Para de monitorar quando o usuario clica Retirar (bundle
+                // pode nao limpar o flag, entao a gente para via evento)
+                const sairBtn = document.querySelector('button#sair');
+                if (sairBtn) {
+                    sairBtn.addEventListener('click', function () {
+                        stopped = true;
+                        console.log('[meta-watchdog] parado: usuario clicou Retirar');
+                    }, { once: true });
+                }
+
+                const intervalId = setInterval(function () {
+                    if (stopped) {
+                        clearInterval(intervalId);
+                        return;
+                    }
+                    try {
+                        const acumulado = window.acumulado;
+                        const meta = window.meta;
+
+                        // Bundle ainda nao iniciou — espera proximo tick
+                        if (typeof meta !== 'number' || isNaN(meta) || meta <= 0) return;
+                        if (typeof acumulado !== 'number' || isNaN(acumulado)) return;
+
+                        // Atingiu a meta!
+                        if (acumulado >= meta && !metaJaAtingida) {
+                            metaJaAtingida = true;
+                            console.log('[meta-watchdog] META ATINGIDA!', {
+                                acumulado: acumulado, meta: meta
+                            });
+
+                            const btn = document.querySelector('button#sair');
+                            if (btn) {
+                                // Garante visivel — bundle pode ja ter feito,
+                                // mas se nao fez, agora mostra.
+                                if (btn.style.display !== 'block') {
+                                    btn.style.display = 'block';
+                                }
+                                // Animacao de chamar atencao — class adiciona
+                                // shake na primeira meta atingida
+                                btn.classList.add('pulsing');
+                            }
+                        }
+                    } catch (_) { /* defensivo — nunca queremos quebrar o jogo */ }
+                }, 400);
+            }
+
+            waitForParent();
+
+            /**
+             * GATING DO META-CARD (continua via input pra não aparecer na intro)
+             */
+            (function gateMetaCard() {
+                let unlocked = false;
+                function unlock() {
+                    if (unlocked) return;
+                    unlocked = true;
+                    const metaCard = document.getElementById('metaCard');
+                    if (metaCard) {
+                        metaCard.classList.remove('meta-card-hidden-until-start');
+                    }
+                    const moneyOverlay = document.getElementById('moneyOverlay');
+                    if (moneyOverlay) {
+                        moneyOverlay.classList.remove('hud-hidden-until-start');
+                    }
+                    console.log('[hud-gate] desbloqueado pelo primeiro input');
+                    window.removeEventListener('touchstart', unlock, true);
+                    window.removeEventListener('click', unlock, true);
+                    window.removeEventListener('keydown', unlock, true);
+                }
+                window.addEventListener('touchstart', unlock, { capture: true, passive: true });
+                window.addEventListener('click', unlock, { capture: true });
+                window.addEventListener('keydown', unlock, { capture: true });
+            })();
+
+            /**
+             * Atualiza o overlay #moneyOverlay com o valor de window.acumulado.
+             * Sempre visível (já no DOM), só atualiza o número quando bundle inicializa.
+             */
+            (function updateMoneyOverlay() {
+                const ov = document.getElementById('moneyOverlay');
+                if (!ov) {
+                    console.warn('[money-overlay] elemento #moneyOverlay não encontrado no DOM');
+                    return;
+                }
+                const valEl = ov.querySelector('.mo-val');
+                if (!valEl) return;
+                console.log('[money-overlay] inicializado, overlay visível com R$ 0,00');
+
+                // Símbolo da moeda segue o clone (R$, €, $, £). Só o símbolo — o valor
+                // continua sendo calculado pelo jogo (window.acumulado).
+                try {
+                    const sym = (window.gsymbol ? window.gsymbol() : 'R$');
+                    const symEl = ov.querySelector('.mo-rs');
+                    if (symEl) symEl.textContent = sym;
+                    // Card META ("🎯 META: R$ XX,XX") — mesmo símbolo do clone.
+                    const metaSymEl = document.querySelector('#metaCard .meta-sym');
+                    if (metaSymEl) metaSymEl.textContent = sym;
+                } catch (_) { /* nunca quebra o jogo se game-i18n não carregou */ }
+
+                function fmtMoney(n) {
+                    // gmoney(decimal) respeita as casas da MOEDA do clone
+                    // (CLP=0, resto=2) e o separador do locale.
+                    try {
+                        if (window.gmoney) return window.gmoney(Number(n) || 0, false);
+                    } catch (_) {}
+                    return (Number(n) || 0).toFixed(2).replace('.', ',');
+                }
+
+                setInterval(function () {
+                    const acum = (typeof window.acumulado === 'number') ? window.acumulado : 0;
+                    valEl.textContent = fmtMoney(acum);
+                }, 150);
+            })();
+
+            /**
+             * START ASSIST
+             * Alguns mobiles chegam na intro "APERTE PARA COMEÇAR" com o canvas
+             * pronto, mas o primeiro toque se perde durante a troca loading -> jogo.
+             * O bundle eh fechado/obfuscado, entao mantemos o reforco no wrapper:
+             * quando existe canvas, focamos nele e reenviamos um pulso de input
+             * compativel com Pointer/Mouse/Touch. Isso nao altera economia,
+             * pontuacao ou backend; apenas evita a intro ficar presa.
+             */
+            (function startIntroAssist() {
+                window.__subwayUserInteracted = false;
+                function markUserInput(event) {
+                    if (event && event.isTrusted === false) return;
+                    window.__subwayUserInteracted = true;
+                    const canvas = document.querySelector('canvas');
+                    if (canvas) {
+                        try {
+                            canvas.setAttribute('tabindex', '0');
+                            canvas.focus({ preventScroll: true });
+                        } catch (_) {}
+                    }
+                    if (!window.__subwayStartHeartbeatSent) {
+                        window.__subwayStartHeartbeatSent = true;
+                        setTimeout(function () {
+                            try {
+                                if (window.parent && typeof window.parent.__sendGameHeartbeat__ === 'function') {
+                                    window.parent.__sendGameHeartbeat__('gameplay_started');
+                                }
+                            } catch (_) {}
+                        }, 1200);
+                    }
+                    console.log('[user-start] gesto real detectado');
+                }
+                window.addEventListener('touchstart', markUserInput, { capture: true, passive: true });
+                window.addEventListener('pointerdown', markUserInput, { capture: true, passive: true });
+                window.addEventListener('click', markUserInput, { capture: true });
+                window.addEventListener('keydown', markUserInput, { capture: true });
+                return;
+                if (window.__subwayIntroAssistInstalled) return;
+                window.__subwayIntroAssistInstalled = true;
+
+                let pulseCount = 0;
+                let stopped = false;
+                let lastPulseAt = 0;
+                const MAX_PULSES = 8;
+
+                function getCanvas() {
+                    return document.querySelector('canvas');
+                }
+
+                function hasGameplaySignal() {
+                    return typeof window.acumulado === 'number' && window.acumulado > 0;
+                }
+
+                function eventPoint(canvas) {
+                    const rect = canvas.getBoundingClientRect();
+                    return {
+                        x: Math.max(1, rect.left + rect.width / 2),
+                        y: Math.max(1, rect.top + rect.height * 0.72)
+                    };
+                }
+
+                function dispatch(target, event) {
+                    try { target.dispatchEvent(event); } catch (_) {}
+                }
+
+                function createPointerEvent(type, x, y) {
+                    if (typeof PointerEvent === 'function') {
+                        return new PointerEvent(type, {
+                            bubbles: true,
+                            cancelable: true,
+                            pointerId: 1,
+                            pointerType: 'touch',
+                            isPrimary: true,
+                            clientX: x,
+                            clientY: y,
+                            buttons: type === 'pointerup' ? 0 : 1
+                        });
+                    }
+                    return new MouseEvent(type === 'pointerup' ? 'mouseup' : 'mousedown', {
+                        bubbles: true,
+                        cancelable: true,
+                        clientX: x,
+                        clientY: y,
+                        buttons: type === 'pointerup' ? 0 : 1
+                    });
+                }
+
+                function createTouchEvent(type, canvas, x, y) {
+                    if (typeof TouchEvent !== 'function' || typeof Touch !== 'function') return null;
+                    const touch = new Touch({
+                        identifier: Date.now(),
+                        target: canvas,
+                        clientX: x,
+                        clientY: y,
+                        screenX: x,
+                        screenY: y,
+                        pageX: x,
+                        pageY: y
+                    });
+                    return new TouchEvent(type, {
+                        bubbles: true,
+                        cancelable: true,
+                        touches: type === 'touchend' ? [] : [touch],
+                        targetTouches: type === 'touchend' ? [] : [touch],
+                        changedTouches: [touch]
+                    });
+                }
+
+                function pulse(reason) {
+                    if (stopped || pulseCount >= MAX_PULSES || hasGameplaySignal()) return;
+                    const now = Date.now();
+                    if (now - lastPulseAt < 350) return;
+
+                    const canvas = getCanvas();
+                    if (!canvas) return;
+
+                    pulseCount++;
+                    lastPulseAt = now;
+
+                    try {
+                        canvas.setAttribute('tabindex', '0');
+                        canvas.focus({ preventScroll: true });
+                    } catch (_) {}
+
+                    const point = eventPoint(canvas);
+                    console.log('[start-assist] pulso', pulseCount, reason || 'auto');
+
+                    dispatch(canvas, createPointerEvent('pointerdown', point.x, point.y));
+                    dispatch(canvas, createPointerEvent('pointerup', point.x, point.y));
+                    dispatch(canvas, new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: point.x, clientY: point.y, buttons: 1 }));
+                    dispatch(canvas, new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX: point.x, clientY: point.y, buttons: 0 }));
+                    dispatch(canvas, new MouseEvent('click', { bubbles: true, cancelable: true, clientX: point.x, clientY: point.y }));
+
+                    const ts = createTouchEvent('touchstart', canvas, point.x, point.y);
+                    const te = createTouchEvent('touchend', canvas, point.x, point.y);
+                    if (ts) dispatch(canvas, ts);
+                    if (te) dispatch(canvas, te);
+
+                    dispatch(window, new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: ' ', code: 'Space' }));
+                    dispatch(window, new KeyboardEvent('keyup', { bubbles: true, cancelable: true, key: ' ', code: 'Space' }));
+
+                    if (pulseCount >= MAX_PULSES || hasGameplaySignal()) {
+                        stopped = true;
+                    }
+                }
+
+                window.__subwayStartAssistPulse = pulse;
+
+                const realInputPulse = function (event) {
+                    if (event && event.isTrusted === false) return;
+                    setTimeout(function () { pulse('real-input'); }, 0);
+                    setTimeout(function () { pulse('real-input-delay'); }, 180);
+                };
+                window.addEventListener('touchstart', realInputPulse, { capture: true, passive: true });
+                window.addEventListener('pointerdown', realInputPulse, { capture: true, passive: true });
+                window.addEventListener('click', realInputPulse, { capture: true });
+                window.addEventListener('keydown', realInputPulse, { capture: true });
+
+                const canvasWatcher = setInterval(function () {
+                    const canvas = getCanvas();
+                    if (!canvas) return;
+                    clearInterval(canvasWatcher);
+                    setTimeout(function () { pulse('canvas-ready'); }, 900);
+                    setTimeout(function () { pulse('canvas-ready-delay'); }, 1800);
+                    setTimeout(function () { pulse('canvas-ready-final'); }, 3200);
+                }, 250);
+
+                setTimeout(function () {
+                    stopped = true;
+                    clearInterval(canvasWatcher);
+                }, 15000);
+            })();
+
+            /**
+             * VISUAL WATCHDOG
+             * Canvas existir nao garante jogo renderizado: em alguns browsers o
+             * HUD sobe, mas o mundo 3D fica preso no fundo rosa/amarelo. Aqui
+             * lemos poucos pixels do WebGL e medimos variacao horizontal; fundo
+             * em gradiente tem variacao baixa, cenario real tem textura alta.
+             * Se travar, o parent recria o iframe uma unica vez.
+             */
+            (function visualSceneWatchdog() {
+                if (window.__subwayVisualWatchdogInstalled) return;
+                window.__subwayVisualWatchdogInstalled = true;
+
+                let checks = 0;
+                let lowDetailChecks = 0;
+                let finished = false;
+
+                function getCanvas() {
+                    return document.querySelector('canvas');
+                }
+
+                function getGl(canvas) {
+                    try {
+                        return canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+                    } catch (_) {
+                        return null;
+                    }
+                }
+
+                function colorDistance(a, b) {
+                    return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+                }
+
+                function sampleHorizontalDetail(canvas, gl) {
+                    const width = gl.drawingBufferWidth || canvas.width || 0;
+                    const height = gl.drawingBufferHeight || canvas.height || 0;
+                    if (width < 20 || height < 20) return null;
+
+                    const xs = [0.12, 0.24, 0.36, 0.48, 0.60, 0.72, 0.84];
+                    const ys = [0.28, 0.42, 0.56, 0.70, 0.84];
+                    const pixel = new Uint8Array(4);
+                    let total = 0;
+                    let pairs = 0;
+
+                    for (let yi = 0; yi < ys.length; yi++) {
+                        let prev = null;
+                        for (let xi = 0; xi < xs.length; xi++) {
+                            const x = Math.max(0, Math.min(width - 1, Math.floor(width * xs[xi])));
+                            const y = Math.max(0, Math.min(height - 1, Math.floor(height * ys[yi])));
+                            gl.readPixels(x, height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+                            const current = [pixel[0], pixel[1], pixel[2]];
+                            if (prev) {
+                                total += colorDistance(prev, current);
+                                pairs++;
+                            }
+                            prev = current;
+                        }
+                    }
+
+                    return pairs ? total / pairs : null;
+                }
+
+                function hasStartedScore() {
+                    return typeof window.acumulado === 'number' && window.acumulado > 0;
+                }
+
+                function reportStall(detail) {
+                    if (finished) return;
+                    finished = true;
+                    console.warn('[visual-watchdog] cenario com baixa variacao; recarregamento automatico bloqueado', { detail: detail });
+                    return;
+                    try {
+                        if (window.parent && typeof window.parent.__onGameVisualStalled__ === 'function') {
+                            window.parent.__onGameVisualStalled__('low-detail-canvas:' + detail);
+                        }
+                    } catch (_) {}
+                }
+
+                const interval = setInterval(function () {
+                    if (finished) {
+                        clearInterval(interval);
+                        return;
+                    }
+
+                    const canvas = getCanvas();
+                    if (!canvas) return;
+                    if (!window.__subwayUserInteracted) return;
+
+                    checks++;
+                    if (checks < 6) return;
+
+                    const gl = getGl(canvas);
+                    if (!gl || gl.isContextLost && gl.isContextLost()) {
+                        if (checks >= 12) reportStall('no-webgl-context');
+                        return;
+                    }
+
+                    let detail = null;
+                    try {
+                        detail = sampleHorizontalDetail(canvas, gl);
+                    } catch (err) {
+                        console.warn('[visual-watchdog] nao conseguiu ler pixels:', err && err.message);
+                        clearInterval(interval);
+                        return;
+                    }
+
+                    if (detail == null) return;
+
+                    if (detail < 18) {
+                        lowDetailChecks++;
+                    } else {
+                        lowDetailChecks = 0;
+                        if (checks > 8 || hasStartedScore()) {
+                            finished = true;
+                            clearInterval(interval);
+                            console.log('[visual-watchdog] cenario OK', { detail: detail });
+                            try {
+                                if (window.parent && typeof window.parent.__sendGameHeartbeat__ === 'function') {
+                                    window.parent.__sendGameHeartbeat__('scene_ready');
+                                }
+                            } catch (_) {}
+                        }
+                    }
+
+                    if (lowDetailChecks >= 4) {
+                        reportStall(Math.round(detail));
+                    }
+
+                    if (checks >= 24) {
+                        finished = true;
+                        clearInterval(interval);
+                    }
+                }, 1000);
+
+                setTimeout(function () {
+                    if (finished) return;
+                    finished = true;
+                    clearInterval(interval);
+                }, 30000);
+            })();
+        })();
+    </script>
+</body>
+</html>

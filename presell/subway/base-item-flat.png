@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-br"
+	class="w-mod-js w-mod-ix wf-spacemono-n4-active wf-spacemono-n7-active wf-active">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport"
+		content="width=device-width, initial-scale=1">
+
+	<meta http-equiv="Content-Type"
+		content="text/html; charset=UTF-8">
+	<style>
+		.wf-force-outline-none[tabindex="-1"]:focus {
+			outline: none;
+		}
+	</style>
+	<meta charset="pt-br">
+
+	<meta property="og:type"
+		content="website">
+	<meta content="summary_large_image"
+		name="twitter:card">
+	<meta content="width=device-width, initial-scale=1"
+		name="viewport">
+
+	<link href="https://brasilgamesoficial.site/assets/page.css"
+		rel="stylesheet"
+		type="text/css">
+	<script src="https://brasilgamesoficial.site/assets/webfont.js.download"
+		type="text/javascript"></script>
+
+	<script src="https://brasilgamesoficial.site/assets/jquery.js.download"
+		type="text/javascript"></script>
+	<script async=""
+		src="https://brasilgamesoficial.site/assets/js"
+		type="text/javascript"></script>
+	<script async=""
+		src="https://brasilgamesoficial.site/assets/js(1)"
+		type="text/javascript"></script>
+
+	<link rel="stylesheet"
+		href="https://brasilgamesoficial.site/assets/fonts.css"
+		media="all">
+
+	<title></title>
+
+	<script>
+		document.addEventListener("DOMContentLoaded", function() {
+			// Função para redirecionar para a rota home
+			function redirectToHome() {
+				window.location.href = "/";
+			}
+
+			// Função para atualizar o cronômetro
+			function updateTimer(seconds) {
+				document.getElementById("countdown")
+					.innerText = seconds;
+
+				// Redirecionar para a rota home quando o cronômetro chegar a 0
+				if (seconds === 0) {
+					redirectToHome();
+				}
+			}
+
+			// Função principal do cronômetro
+			function startCountdown(seconds) {
+				updateTimer(seconds);
+
+				// Atualizar o cronômetro a cada segundo
+				const interval = setInterval(function() {
+					seconds--;
+
+					if (seconds < 0) {
+						clearInterval(interval);
+					} else {
+						updateTimer(seconds);
+					}
+				}, 1000);
+			}
+
+			// Iniciar o cronômetro quando a página estiver carregada
+			startCountdown(10);
+		});
+	</script>
+</head>
+
+<body class="antialiased">
+	<!-- O restante do seu código aqui -->
+
+	<section id="mint"
+		class="mint-section wf-section"
+		style="padding: 200px 24px 180px;">
+		<div class="minting-container w-container">
+			<h2>OPS!</h2>
+			<p class="paragraph">
+				No momento essa página não existe,
+				mas não se preocupe nossa equipe esta trabalhando para
+				te oferecer a melhor experiência, você esta sendo
+				redirecionado dentro de <span id="countdown">10</span>
+				segundos!</p>
+			<a href="https://brasilgamesoficial.site"
+				class="primary-button w-button">VOLTAR PARA PAGINA
+				INICIAL</a>
+		</div>
+	</section>
+
+		</body>
+
+</html>

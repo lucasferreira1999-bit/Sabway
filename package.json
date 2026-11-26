@@ -1,0 +1,17 @@
+{
+  "name": "net-subway-clone",
+  "version": "1.0.0",
+  "description": "Clone idêntico da plataforma Net Subway com jogo Subway Surfers Cash integrado",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "subway",
+    "subway-surfers",
+    "pix",
+    "game"
+  ],
+  "author": "",
+  "license": "ISC"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Subway Surfers",
+  "short_name": "Subway",
+  "description": "Subway Surfers - Corra e colete moedas!",
+  "start_url": "/presell/subway/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "theme_color": "#0b316b",
+  "background_color": "#0b316b",
+  "icons": [
+    {
+      "src": "/assets/games/subway/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

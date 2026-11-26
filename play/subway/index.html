@@ -1,0 +1,3255 @@
+
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta name="csrf-token" content="">
+
+    <!-- i18n do jogo (detecta o locale do clone e traduz modais/erros em runtime).
+         Carrega cedo: define window.gt antes do boot JS rodar.
+         ?v=2: o .js e servido com cache immutable de 1 ANO no navegador — sem
+         versionar a URL, jogador fica preso na versao velha (sem __setGameLocale)
+         ate 1 ano. BUMPAR o ?v= sempre que editar o game-i18n.js. -->
+    <script src="/play/subway/game-i18n.js?v=3"></script>
+
+    <!-- Fontes premium para o modal de vitória GV -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Lilita+One&family=Poppins:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <!-- PROTEÇÃO CONTRA DEVTOOLS MELHORADA - SUBWAY GAME -->
+    <script>
+        // Verificar se o modo debug está ativo
+        const urlParams = new URLSearchParams(window.location.search);
+        const isDebugMode = urlParams.get('debug') === 'true' || urlParams.get('dev') === 'true';
+
+        if (!isDebugMode) {
+            // Proteção contra DevTools - Versão Melhorada
+            (function () {
+                'use strict';
+
+                // Prevenir execução múltipla
+                if (window.gameDevtoolsProtection) {
+                    return;
+                }
+                window.gameDevtoolsProtection = true;
+
+                // Variáveis de controle
+                let devtoolsDetected = false;
+                let notificationTimeout = null;
+                let devtoolsCheckInterval = null;
+
+                // Configuração para Subway Game
+                const gameConfig = {
+                    color: 'linear-gradient(135deg, #007bff, #0056b3)',
+                    emoji: '🚇',
+                    name: 'Subway Game'
+                };
+
+                // Função para mostrar notificação única
+                function showNotification(message, type = 'warning') {
+                    // Limpar timeout anterior se existir
+                    if (notificationTimeout) {
+                        clearTimeout(notificationTimeout);
+                    }
+
+                    // Remover notificação anterior se existir
+                    const existingNotification = document.querySelector('.devtools-notification');
+                    if (existingNotification) {
+                        existingNotification.remove();
+                    }
+
+                    const notification = document.createElement('div');
+                    notification.className = 'devtools-notification';
+                    notification.style.cssText = `
+                    position: fixed; top: 20px; right: 20px; z-index: 999999;
+                    background: ${gameConfig.color};
+                    color: white; padding: 15px 20px; border-radius: 10px;
+                    font-family: Arial, sans-serif; font-size: 14px; font-weight: bold;
+                    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+                    border: 1px solid rgba(255,255,255,0.2);
+                    backdrop-filter: blur(10px);
+                    opacity: 0; transform: translateX(100%);
+                    transition: all 0.3s ease-out;
+                    pointer-events: none;
+                `;
+
+                    notification.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-size: 18px;">${gameConfig.emoji}</span>
+                        <span>${message}</span>
+                    </div>
+                `;
+                    document.body.appendChild(notification);
+
+                    // Animar entrada
+                    requestAnimationFrame(() => {
+                        notification.style.opacity = '1';
+                        notification.style.transform = 'translateX(0)';
+                    });
+
+                    // Agendar remoção
+                    notificationTimeout = setTimeout(() => {
+                        notification.style.opacity = '0';
+                        notification.style.transform = 'translateX(100%)';
+                        setTimeout(() => {
+                            if (notification.parentNode) {
+                                notification.remove();
+                            }
+                        }, 300);
+                    }, 3000);
+                }
+
+                // Bloquear teclas de atalho perigosas
+                document.addEventListener('keydown', function (e) {
+                    // F12
+                    if (e.key === 'F12' || e.keyCode === 123) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showNotification('⚠️ F12 bloqueado por segurança');
+                        return false;
+                    }
+
+                    // Ctrl+Shift+I (DevTools)
+                    if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.keyCode === 73)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showNotification('⚠️ DevTools bloqueado');
+                        return false;
+                    }
+
+                    // Ctrl+Shift+J (Console)
+                    if (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.keyCode === 74)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showNotification('⚠️ Console bloqueado');
+                        return false;
+                    }
+
+                    // Ctrl+Shift+C (Element Selector)
+                    if (e.ctrlKey && e.shiftKey && (e.key === 'C' || e.keyCode === 67)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showNotification('⚠️ Seletor de elementos bloqueado');
+                        return false;
+                    }
+
+                    // Ctrl+U (View Source)
+                    if (e.ctrlKey && (e.key === 'U' || e.keyCode === 85)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showNotification('⚠️ Código-fonte protegido');
+                        return false;
+                    }
+
+                    // Outras teclas perigosas
+                    if ((e.ctrlKey && e.key === 'S') ||
+                        (e.ctrlKey && e.key === 'A') ||
+                        (e.ctrlKey && e.key === 'P')) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showNotification('⚠️ Ação bloqueada por segurança');
+                        return false;
+                    }
+                }, true);
+
+                // Bloquear menu de contexto
+                document.addEventListener('contextmenu', function (e) {
+                    e.preventDefault();
+                    showNotification('🔒 Menu de contexto desabilitado');
+                    return false;
+                }, true);
+
+                // Bloquear seleção de texto (com exceções para inputs)
+                document.addEventListener('selectstart', function (e) {
+                    if (e.target.tagName !== 'INPUT' &&
+                        e.target.tagName !== 'TEXTAREA' &&
+                        !e.target.isContentEditable) {
+                        e.preventDefault();
+                        return false;
+                    }
+                }, true);
+
+                // Bloquear drag
+                document.addEventListener('dragstart', function (e) {
+                    e.preventDefault();
+                    return false;
+                }, true);
+
+                // Iniciar verificação de DevTools a cada 2 segundos (reduzido para evitar falsos positivos)
+                //devtoolsCheckInterval = setInterval(detectDevTools, 2000);
+
+                // Limpeza quando a página é descarregada
+                window.addEventListener('beforeunload', function () {
+                    if (devtoolsCheckInterval) {
+                        clearInterval(devtoolsCheckInterval);
+                    }
+                    if (notificationTimeout) {
+                        clearTimeout(notificationTimeout);
+                    }
+                });
+
+                console.log('🔒 Proteção Subway Game ativada');
+
+            })();
+        } else {
+            console.log('🔧 Modo DEBUG ativado - Proteções desabilitadas');
+            console.log('Para desabilitar o modo debug, remova ?debug=true da URL');
+        }
+    </script>
+
+    <script type="text/javascript" async>
+
+        // ============================================================
+        // KILL SWITCH: Service Workers zumbis + caches corrompidos.
+        // Browsers (Chrome especialmente) podem ter SW antigo registrado
+        // de versões anteriores do jogo, interceptando fetches e servindo
+        // bundle quebrado/parcial → loading trava em 45%. Safari raramente
+        // sofre disso porque o suporte a SW chegou depois.
+        // Roda 1x por sessão (flag em sessionStorage pra não recarregar
+        // em loop após o reload).
+        // ============================================================
+        (function killZombieSW() {
+            try {
+                if (sessionStorage.getItem('__sw_cleaned__') === '1') return;
+
+                let didWork = false;
+
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.getRegistrations().then(function (regs) {
+                        if (!regs || !regs.length) return;
+                        didWork = true;
+                        console.warn('[SW-Cleanup] desregistrando', regs.length, 'service worker(s) antigos');
+                        return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                    }).then(function () {
+                        if (window.caches && caches.keys) {
+                            return caches.keys().then(function (names) {
+                                if (!names || !names.length) return;
+                                didWork = true;
+                                console.warn('[SW-Cleanup] limpando', names.length, 'cache(s) do CacheStorage');
+                                return Promise.all(names.map(function (n) { return caches.delete(n); }));
+                            });
+                        }
+                    }).then(function () {
+                        sessionStorage.setItem('__sw_cleaned__', '1');
+                        if (didWork) {
+                            console.warn('[SW-Cleanup] reload pra pegar bundles frescos');
+                            location.reload();
+                        }
+                    }).catch(function (e) {
+                        console.warn('[SW-Cleanup] erro:', e && e.message);
+                        sessionStorage.setItem('__sw_cleaned__', '1');
+                    });
+                } else {
+                    sessionStorage.setItem('__sw_cleaned__', '1');
+                }
+            } catch (_) { /* defensivo */ }
+        })();
+
+        const _localStorage = window.localStorage
+        function clearshop() {
+            _localStorage.setItem("ShopSettings", JSON.stringify({ "purchased": { "characters": ["jake"], "outfits": [], "boards": ["hoverboard"], "boosts": { "consumables": { "hoverboard": 0, "mysteryBox": 0, "scoreBooster": 0, "headstart": 0 }, "permanents": { "jetpack": 0, "sneakers": 0, "magnet": 0, "multiplier": 0 } } } }))
+            _localStorage.setItem("GameSettings", JSON.stringify({ "name": "GameCash", "muted": false, "tutorial": true, "adConsent": false, "wordHunt": { "word": "-OjDGO&huDGO", "currentLetter": "", "completed": [] }, "currencies": { "coins": 0, "keys": 0 }, "highscore": 0, "missions": [], "rewardedBreakPrize": 0 }))
+        }
+
+        // Comentado para permitir debug
+        // setInterval(() => {
+        //     clearshop()
+        // }, 1000)
+
+        let bet = 0
+        let xmeta = 1
+        let coinRateType = 'fixed'
+        let coinRateValue = 1
+        let playerSpeed = 30
+
+        /**
+         * Timeouts por tipo de requisição (ms).
+         * Baseado em pesquisa de mercado: 8s é o consenso para chamadas user-facing,
+         * 5s para operações criticas de aposta (iniciar/cashout).
+         */
+        const API_TIMEOUTS = {
+            default: 8000,
+            critical: 5000, // aposta/cashout
+            telemetry: 6000 // win/loss em background
+        };
+
+        // PERFORMANCE: helper pra atualizar a barra de loading.
+        // window.loadingBar e setado por loading.js (incluido no head).
+        // Atualizar progresso visual evita o "preso em 0%" durante boot.
+        function _updateLoadingProgress(ratio, label) {
+            try {
+                if (window.loadingBar && typeof window.loadingBar.setProgress === 'function') {
+                    window.loadingBar.setProgress(ratio);
+                }
+                if (label) console.log('[boot]', label, '(' + Math.round(ratio * 100) + '%)');
+            } catch (_) { /* defensivo */ }
+        }
+
+        /**
+         * fetchApi com timeout (AbortSignal) e retry opcional com backoff exponencial.
+         *
+         * @param {string}  route
+         * @param {string}  method
+         * @param {*}       payload   FormData|string|null
+         * @param {object}  opts      { timeout, retries, backoffMs, tag }
+         * @returns {Promise<object|null>}
+         */
+        async function fetchApi(route, method = "GET", payload = null, opts = {}) {
+            const timeout   = opts.timeout   ?? API_TIMEOUTS.default;
+            const retries   = opts.retries   ?? 0;
+            const backoffMs = opts.backoffMs ?? 400;
+            const tag       = opts.tag       ?? route;
+
+            // CSRF token (uma vez, fora do loop de retry)
+            const headers = {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json',
+            };
+
+            let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            if (!csrfToken) {
+                try {
+                    const csrfResponse = await fetch('/api/csrf-token', {
+                        signal: AbortSignal.timeout(4000)
+                    });
+                    if (csrfResponse.ok) {
+                        const csrfData = await csrfResponse.json();
+                        csrfToken = csrfData.csrf_token;
+                        const metaTag = document.querySelector('meta[name="csrf-token"]');
+                        if (metaTag) metaTag.setAttribute('content', csrfToken);
+                    }
+                } catch (e) {
+                    console.warn('[fetchApi] CSRF token indisponivel:', e?.name || e);
+                }
+            }
+            if (csrfToken) headers['X-CSRF-TOKEN'] = csrfToken;
+
+            const authToken = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
+            if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+            let lastErr = null;
+            for (let attempt = 0; attempt <= retries; attempt++) {
+                try {
+                    const response = await fetch(route, {
+                        method: method.toUpperCase(),
+                        headers,
+                        body: payload,
+                        signal: AbortSignal.timeout(timeout)
+                    });
+                    if (!response.ok) {
+                        console.error(`[fetchApi:${tag}] HTTP ${response.status} ${response.statusText}`);
+                        // 401/403/419 nao faz sentido repetir — retorna imediatamente
+                        if ([401, 403, 419].includes(response.status)) return { __httpError: response.status };
+                        lastErr = new Error(`HTTP ${response.status}`);
+                    } else {
+                        return await response.json();
+                    }
+                } catch (err) {
+                    lastErr = err;
+                    const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+                    console.warn(`[fetchApi:${tag}] tentativa ${attempt + 1}/${retries + 1} falhou:`,
+                        isTimeout ? 'timeout' : (err?.message || err));
+                }
+                if (attempt < retries) {
+                    const wait = backoffMs * Math.pow(3, attempt);
+                    await new Promise(r => setTimeout(r, wait));
+                }
+            }
+            console.error(`[fetchApi:${tag}] desistindo apos ${retries + 1} tentativas`, lastErr);
+            return null;
+        }
+
+        /**
+         * Carrega um <script> com timeout + retry com backoff.
+         * Resolve quando onload dispara, rejeita apos todas as tentativas falharem.
+         *
+         * @param {string} src
+         * @param {object} opts  { retries, timeoutMs, backoffMs, label }
+         * @returns {Promise<HTMLScriptElement>}
+         */
+        function loadScriptWithRetry(src, opts = {}) {
+            const retries   = opts.retries   ?? 3;
+            const timeoutMs = opts.timeoutMs ?? 10000;
+            const backoffMs = opts.backoffMs ?? 400;
+            const label     = opts.label     ?? src.split('/').pop();
+
+            return new Promise((resolve, reject) => {
+                let attempt = 0;
+
+                const tryOnce = () => {
+                    attempt++;
+                    console.log(`[scriptLoader] ${label} — tentativa ${attempt}/${retries + 1}`);
+                    const s = document.createElement('script');
+                    // Cache-buster: APENAS a partir do retry #2. A primeira tentativa
+                    // usa a URL "limpa" pra que o <link rel="preload"> no <head> bata
+                    // no cache do browser e o script ja venha pre-baixado.
+                    // (cache buster na 1a tentativa quebrava o preload — performance loss).
+                    const bust = attempt > 1
+                        ? (src.includes('?') ? '&' : '?') + '_a=' + attempt + '&_t=' + Date.now()
+                        : '';
+                    s.src = src + bust;
+
+                    let done = false;
+                    const timer = setTimeout(() => {
+                        if (done) return;
+                        done = true;
+                        console.warn(`[scriptLoader] ${label} — timeout (${timeoutMs}ms)`);
+                        s.remove();
+                        retryOrFail(new Error('script timeout'));
+                    }, timeoutMs);
+
+                    s.onload = () => {
+                        if (done) return;
+                        done = true;
+                        clearTimeout(timer);
+                        console.log(`[scriptLoader] ${label} — OK`);
+                        resolve(s);
+                    };
+                    s.onerror = (e) => {
+                        if (done) return;
+                        done = true;
+                        clearTimeout(timer);
+                        console.warn(`[scriptLoader] ${label} — onerror`, e);
+                        s.remove();
+                        retryOrFail(new Error('script onerror'));
+                    };
+                    document.head.appendChild(s);
+                };
+
+                const retryOrFail = (err) => {
+                    if (attempt > retries) {
+                        reject(err);
+                        return;
+                    }
+                    const wait = backoffMs * Math.pow(3, attempt - 1);
+                    setTimeout(tryOnce, wait);
+                };
+
+                tryOnce();
+            });
+        }
+
+        /**
+         * Tela de erro recuperavel — substitui o splash azul quando algo falha.
+         * Desenhada em JS puro para nao depender de CSS/assets que podem nao ter carregado.
+         */
+        function stopGameFrame() {
+            try {
+                const frame = window.__GAME_FRAME__;
+                if (frame && frame.contentWindow) {
+                    try {
+                        frame.contentWindow.dispatchEvent(new Event('blur'));
+                        if (frame.contentWindow.PokiSDK && typeof frame.contentWindow.PokiSDK.gameplayStop === 'function') {
+                            frame.contentWindow.PokiSDK.gameplayStop();
+                        }
+                    } catch (_) {}
+                }
+                if (frame && frame.parentNode) {
+                    frame.parentNode.removeChild(frame);
+                }
+                window.__GAME_FRAME__ = null;
+            } catch (_) {}
+        }
+
+        function showErrorScreen({ title, message, primaryLabel, onPrimary, secondaryLabel, onSecondary }) {
+            stopGameFrame();
+
+            // Evita duplicar
+            const existing = document.getElementById('game-error-screen');
+            if (existing) existing.remove();
+
+            const overlay = document.createElement('div');
+            overlay.id = 'game-error-screen';
+            overlay.style.cssText = `
+                position: fixed; inset: 0; z-index: 2147483646;
+                background: #0a0f0a; color: #fff;
+                display: flex; flex-direction: column; align-items: center; justify-content: center;
+                padding: 24px; text-align: center;
+                font-family: 'Poppins', Arial, sans-serif;
+            `;
+            overlay.innerHTML = `
+                <div style="max-width: 420px; width: 100%;">
+                    <div style="width: 64px; height: 64px; margin: 0 auto 20px;
+                        border-radius: 50%; background: rgba(232, 168, 23, 0.12);
+                        display: flex; align-items: center; justify-content: center;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"
+                            fill="none" stroke="#E8A817" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                    </div>
+                    <h2 style="margin: 0 0 12px; font-size: 22px; font-weight: 700;">${title}</h2>
+                    <p style="margin: 0 0 28px; font-size: 15px; line-height: 1.5; color: #c9cfcb;">${message}</p>
+                    <div style="display: flex; flex-direction: column; gap: 10px;">
+                        ${primaryLabel ? `<button id="game-err-primary" style="
+                            background: linear-gradient(135deg,#00e87a,#00c966); color: #000;
+                            border: 0; border-radius: 10px; padding: 14px 20px;
+                            font-size: 15px; font-weight: 700; cursor: pointer;
+                            font-family: inherit;">${primaryLabel}</button>` : ''}
+                        ${secondaryLabel ? `<button id="game-err-secondary" style="
+                            background: transparent; color: #c9cfcb;
+                            border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 12px 20px;
+                            font-size: 14px; font-weight: 500; cursor: pointer;
+                            font-family: inherit;">${secondaryLabel}</button>` : ''}
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+
+            if (primaryLabel) {
+                document.getElementById('game-err-primary').addEventListener('click', () => {
+                    overlay.remove();
+                    if (typeof onPrimary === 'function') onPrimary();
+                });
+            }
+            if (secondaryLabel) {
+                document.getElementById('game-err-secondary').addEventListener('click', () => {
+                    overlay.remove();
+                    if (typeof onSecondary === 'function') onSecondary();
+                });
+            }
+        }
+
+        /**
+         * Watchdog de loading do jogo — se o boot.js nao der sinal de vida em N segundos,
+         * mostra tela de erro recuperavel. Cancelado quando o canvas do jogo aparecer
+         * OU quando os scripts assinalarem que terminaram.
+         */
+        const BootWatchdog = (() => {
+            // 60s e generoso pra rede 3G/host lento. Em rede normal, o canvas
+            // aparece em 3-8s e o watchdog desarma muito antes.
+            // Antes era 20s, mas quando o usuario tem rede ruim baixar 3.3MB
+            // de bundles + assets demora mais, e o watchdog disparava no meio
+            // do download mesmo estando tudo OK — frustrante.
+            const DEADLINE_MS = 60000;
+            let timerId = null;
+            let tickerId = null;
+            let started = 0;
+            let disarmed = false;
+
+            function start() {
+                if (timerId) return;
+                started = Date.now();
+                // Verifica periodicamente se o canvas ja apareceu (sinal de vida do boot).
+                // O canvas vive DENTRO do iframe do jogo (nao no document do parent),
+                // entao olhamos iframe.contentDocument. Caimos pra parent.document
+                // como fallback caso o iframe ainda nao exista.
+                tickerId = setInterval(() => {
+                    if (disarmed) return;
+                    const frame = window.__GAME_FRAME__;
+                    let canvas = null;
+                    try {
+                        canvas = frame && frame.contentDocument
+                            ? frame.contentDocument.querySelector('canvas')
+                            : document.querySelector('canvas');
+                    } catch (_) { /* same-origin garantido, mas defensivo */ }
+                    if (canvas) disarm();
+                }, 500);
+                timerId = setTimeout(() => {
+                    if (disarmed) return;
+                    console.error('[BootWatchdog] jogo nao iniciou em', DEADLINE_MS, 'ms');
+                    disarm();
+                    showErrorScreen({
+                        title: gt('err_load_title'),
+                        message: gt('err_unstable_msg'),
+                        primaryLabel: gt('btn_retry'),
+                        onPrimary: () => location.reload(),
+                        secondaryLabel: gt('btn_back'),
+                        onSecondary: () => { window.location.href = '/'; }
+                    });
+                }, DEADLINE_MS);
+            }
+
+            function disarm() {
+                disarmed = true;
+                if (timerId) { clearTimeout(timerId); timerId = null; }
+                if (tickerId) { clearInterval(tickerId); tickerId = null; }
+                console.log('[BootWatchdog] desarmado apos', Date.now() - started, 'ms');
+
+                // Canvas apareceu = jogo ta rodando. Esconde a UI de loading
+                // (barra laranja + texto "Carregando..."). Damos 1.5s pra
+                // Phaser chegar perto de 100% antes de esconder, evitando
+                // pop visual de "45% → some" (deixa a barra rolar elegante).
+                setTimeout(function () {
+                    try {
+                        if (window.loadingBar && typeof window.loadingBar.hide === 'function') {
+                            window.loadingBar.hide();
+                        }
+                        const msg = document.getElementById('message');
+                        if (msg) msg.style.display = 'none';
+                    } catch (e) {
+                        console.warn('[BootWatchdog] falha ao esconder UI de loading:', e && e.message);
+                    }
+                }, 1500);
+            }
+
+            return { start, disarm };
+        })();
+
+        async function getData() {
+            console.log('Iniciando getData()...')
+
+            // Pega play_id da URL — necessario pro backend stateless (Sanctum/Bearer)
+            // identificar qual aposta carregar. Tambem usado em outcome (win/lost).
+            const urlParams = new URLSearchParams(window.location.search);
+            const playId = urlParams.get('play_id') || '';
+            const playToken = urlParams.get('token') || '';
+            window.__GAME_PLAY_ID__ = playId;
+            window.__GAME_PLAY_TOKEN__ = playToken;
+
+            // Arma o watchdog geral — cancelado quando canvas aparece ou em caso de erro
+            BootWatchdog.start();
+
+            const configQuery = new URLSearchParams();
+            if (playId) configQuery.set('play_id', playId);
+            if (playToken) configQuery.set('token', playToken);
+            const configUrl = '/api/config/subway/real' + (configQuery.toString() ? '?' + configQuery.toString() : '');
+            const serverBootstrap = window.__SUBWAY_SERVER_BOOTSTRAP__;
+            const canUseServerBootstrap = serverBootstrap
+                && serverBootstrap.last_balance
+                && serverBootstrap.last_balance.amount
+                && (!serverBootstrap.play || String(serverBootstrap.play.id || '') === String(playId || ''));
+            const data = canUseServerBootstrap
+                ? serverBootstrap
+                : await fetchApi(configUrl, 'GET', null, {
+                    timeout: API_TIMEOUTS.critical,
+                    retries: 1,
+                    tag: 'config/subway/real'
+                });
+            console.log('Dados recebidos da API:', data)
+
+            // Idioma FRESCO do clone (banco -> API), aplicado ANTES de qualquer
+            // modal/erro e do boot do iframe. Corrige 'game_locale' velho preso
+            // no navegador (ex.: 'en' gravado quando o site entregava EN): o
+            // jogo passa a seguir SEMPRE o idioma do painel. O setter regrava o
+            // localStorage, entao o game.html (iframe) ja nasce no idioma certo.
+            try {
+                if (data && data.settings && data.settings.platform_locale && window.__setGameLocale) {
+                    window.__setGameLocale(data.settings.platform_locale);
+                }
+            } catch (e) {}
+
+            // Sessao expirada / nao autenticado
+            if (data && data.__httpError && [401, 403, 419].includes(data.__httpError)) {
+                BootWatchdog.disarm();
+                showErrorScreen({
+                    title: gt('err_session_title'),
+                    message: gt('err_session_msg'),
+                    primaryLabel: gt('btn_back'),
+                    onPrimary: () => { window.location.href = '/'; }
+                });
+                return;
+            }
+
+            // Resposta vazia ou sem aposta ativa
+            if (!data || !data.last_balance || !data.last_balance.amount) {
+                const errCode = (data && data.error) ? data.error : 'sem_resposta';
+                console.error('[getData] aposta invalida — erro:', errCode, 'data:', data);
+                BootWatchdog.disarm();
+
+                let title = gt('err_bet_notfound_title');
+                let message = gt('err_bet_notfound_msg');
+                let showRetry = true;
+
+                if (errCode === 'already_finished') {
+                    title = gt('err_bet_finished_title');
+                    message = gt('err_bet_finished_msg');
+                    showRetry = false;
+                } else if (errCode === 'invalid_play_token') {
+                    title = gt('err_bet_invalid_title');
+                    message = gt('err_bet_invalid_msg');
+                    showRetry = false;
+                } else if (errCode === 'play_not_found') {
+                    message = gt('err_play_notfound_msg');
+                    showRetry = false;
+                } else if (errCode === 'game_not_found') {
+                    title = gt('err_game_notfound_title');
+                    message = gt('err_game_notfound_msg');
+                    showRetry = false;
+                }
+
+                showErrorScreen({
+                    title: title,
+                    message: message + ' (cod: ' + errCode + ')',
+                    primaryLabel: showRetry ? gt('btn_retry') : null,
+                    onPrimary: showRetry ? (() => location.reload()) : null,
+                    secondaryLabel: gt('btn_back'),
+                    onSecondary: () => { window.location.href = '/'; }
+                });
+                return;
+            }
+
+            // BLINDAGEM NUMERICA: a API entrega os settings como STRINGS ("2.5").
+            // Multiplicacao coage certo, mas soma/comparacao com string quebra
+            // ("15"+5 = "155"). Convertemos TUDO na fronteira — mesma classe do
+            // fix do coin_rate. _num preserva 0 e so cai no fallback se NaN/vazio.
+            var _num = function (v, fb) {
+                if (v === null || v === undefined || v === '') return fb;
+                var n = Number(v);
+                return isFinite(n) ? n : fb;
+            };
+            bet = _num(data.last_balance.amount, 0)
+            xmeta = _num(data.settings.meta_multiplier, 1)
+            playerSpeed = _num(data.settings.player_speed, 2.5)
+            coinRateType = data.settings.coin_rate_type || 'fixed'
+            // Compat: prioriza coin_rate_value; se ausente, usa coin_rate (chave
+            // que o NEW ADMIN grava); por ultimo o fallback seguro 1.
+            coinRateValue = _num(data.settings.coin_rate_value, _num(data.settings.coin_rate, 1)) || 1
+            coinRate = _num(data.settings.coin_rate, 0.25)
+
+            window.GAME_CONFIG.coin_chance = _num(data.settings.coin_chance, 0.3)
+            window.GAME_CONFIG.base_speed = {
+                min: _num(data.settings.initial_speed, 12),
+                max: _num(data.settings.final_speed, 40)
+            };
+            window.GAME_CONFIG.speed_peak_time = _num(data.settings.speed_peak_time, 90)
+
+            console.log('Configurações do jogo:', { bet, xmeta, playerSpeed, coinRateType, coinRateValue, coin_chance: window.GAME_CONFIG.coin_chance });
+
+            isLoggedIn = data.user && data.user.id ? true : false;
+
+            if (data.fake) {
+                playerSpeed = _num(data.settings.presell_player_speed, playerSpeed)
+                console.log('Modo presell ativo, playerSpeed:', playerSpeed)
+            }
+
+            // ════════════════════════════════════════════════════════════════
+            // EXPOR VARIAVEIS PRO WINDOW (CRITICO PRO IFRAME)
+            // ════════════════════════════════════════════════════════════════
+            // bet, xmeta, coinRateType, coinRateValue, playerSpeed sao
+            // declaradas com `let` no inicio do script (linhas 252-256).
+            // `let` no top-level de um <script> NAO cria propriedade em window
+            // (so `var` faz isso). Sem essa exposicao explicita, o iframe ao
+            // fazer `window.parent.coinRateType` recebe `undefined`, e o
+            // money-patcher cai no fallback `return 0.01` — moeda virava 1
+            // centavo independente do que o admin configurou.
+            //
+            // (coinRate e isLoggedIn sao atribuidos sem `let` em cima =
+            // viram global automaticamente, mas duplicar aqui nao faz mal.)
+            window.bet           = bet;
+            window.xmeta         = xmeta;
+            window.playerSpeed   = playerSpeed;
+            window.coinRate      = coinRate;
+            window.coinRateType  = coinRateType;
+            window.coinRateValue = coinRateValue;
+            window.isLoggedIn    = isLoggedIn;
+
+            // ════════════════════════════════════════════════════════════════
+            // INJECAO DO IFRAME DO JOGO
+            // ════════════════════════════════════════════════════════════════
+            // Em vez de carregar boot.js + dependencies.bundle.js + index.js
+            // em top-level (que travava silenciosamente no Edge por causa de
+            // Tracking Prevention), o jogo agora roda dentro de um <iframe>
+            // same-origin que carrega /play/subway/game.html.
+            //
+            // Por que iframe resolve:
+            //   - O bundle Phaser foi originalmente compilado pra rodar em
+            //     iframe (usa window.parent.GAME_CONFIG, window.parent.loadingBar).
+            //   - Edge aplica Tracking Prevention diferente em iframe vs top-level,
+            //     e o que estava bloqueando (provavelmente referencias a Poki SDK
+            //     interpretadas como "tracker") nao bloqueia mais.
+            //   - Same-origin = parent e iframe leem/escrevem livremente um no
+            //     window do outro. Sem postMessage, sem CORS, sem latencia.
+            //
+            // Comunicacao parent ↔ iframe:
+            //   parent → iframe:  iframe.contentWindow.X / contentDocument.X
+            //   iframe → parent:  window.parent.X (igual o bundle ja faz)
+            //
+            // Hooks que o iframe pode chamar de volta no parent:
+            //   - window.__onGameFrameError__(reason) — falha no bootstrap
+            //   - window.__onGameFrameScriptsLoaded__() — scripts carregaram
+            //   - window.winGame(valor) / window.loseGame(valor, bet) — ja existem
+            // ════════════════════════════════════════════════════════════════
+            _updateLoadingProgress(0.25, 'Preparando jogo...');
+
+            // Hook chamado pelo iframe se o bootstrap dele quebra (timeout
+            // aguardando parent, falha em carregar scripts, etc.).
+            // Mostra a mesma tela de erro recuperavel.
+            window.__onGameFrameError__ = function (reason) {
+                console.error('[parent] iframe reportou erro:', reason);
+                BootWatchdog.disarm();
+                showErrorScreen({
+                    title: gt('err_load_title'),
+                    message: gt('err_components_msg'),
+                    primaryLabel: gt('btn_retry'),
+                    onPrimary: () => location.reload(),
+                    secondaryLabel: gt('btn_back'),
+                    onSecondary: () => { window.location.href = '/'; }
+                });
+            };
+
+            // Hook chamado quando todos os scripts carregaram dentro do iframe.
+            // Avanca a barra pra 45% — daqui em diante o Phaser dentro do
+            // iframe assume e dirige loadingBar.setProgress (no parent, via
+            // window.parent.loadingBar) pra ir de 45% ate 100%.
+            window.__onGameFrameScriptsLoaded__ = function () {
+                _updateLoadingProgress(0.45, 'Boot carregado, Phaser inicializando...');
+                console.log('[parent] iframe avisou: scripts carregados, aguardando Phaser');
+            };
+
+            let gameStartedHeartbeatSent = false;
+            window.__sendGameHeartbeat__ = function (stage) {
+                if (!window.__GAME_PLAY_ID__) return;
+                if ((stage === 'scene_ready' || stage === 'gameplay_started') && gameStartedHeartbeatSent) return;
+                if (stage === 'scene_ready' || stage === 'gameplay_started') {
+                    gameStartedHeartbeatSent = true;
+                }
+
+                try {
+                    const formData = new FormData();
+                    formData.append('play_id', window.__GAME_PLAY_ID__);
+                    formData.append('stage', stage || 'heartbeat');
+
+                    const headers = {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    };
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                    if (csrfToken) headers['X-CSRF-TOKEN'] = csrfToken;
+                    const authToken = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
+                    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+                    fetch('/api/games/subway/heartbeat', {
+                        method: 'POST',
+                        headers,
+                        body: formData,
+                        keepalive: true,
+                    }).catch(function () {});
+                } catch (_) {}
+            };
+
+            let gameFrameReloadedOnce = false;
+            window.__onGameVisualStalled__ = function (reason) {
+                console.warn('[parent] render visual suspeito ignorado durante a partida:', reason);
+                // O watchdog visual pode confundir cenas normais do jogo (trem muito perto,
+                // baixa variacao de pixels) com falha de render. Nunca recarregamos o iframe
+                // automaticamente durante uma aposta, para nao reiniciar partida no meio.
+                return;
+                if (gameFrameReloadedOnce) {
+                    BootWatchdog.disarm();
+                    showErrorScreen({
+                        title: gt('err_open_title'),
+                        message: gt('err_open_msg'),
+                        primaryLabel: gt('btn_retry'),
+                        onPrimary: () => location.reload(),
+                        secondaryLabel: gt('btn_back'),
+                        onSecondary: () => { window.location.href = '/'; }
+                    });
+                    return;
+                }
+                gameFrameReloadedOnce = true;
+                _updateLoadingProgress(0.30, 'Ajustando carregamento...');
+                try {
+                    const oldFrame = window.__GAME_FRAME__;
+                    if (oldFrame && oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
+                    injectGameFrame(true);
+                } catch (err) {
+                    window.__onGameFrameError__('falha ao reiniciar iframe: ' + (err && err.message));
+                }
+            };
+
+            // SINCRONIZA: parent agora tem todos os globais que o iframe precisa
+            // (bet, xmeta, GAME_CONFIG, etc.). Setar a flag libera o iframe pra
+            // copiar essas variaveis e prosseguir com o boot.
+            window.__GAME_FRAME_READY__ = true;
+
+            // Cria e injeta o iframe. Fullscreen, sem borda, transparente
+            // (assim a splash do parent fica visivel atras enquanto carrega).
+            function injectGameFrame(forceFresh) {
+                const gameFrame = document.createElement('iframe');
+                gameFrame.id = 'game-frame';
+                gameFrame.title = 'Subway Game';
+                gameFrame.allow = 'autoplay; fullscreen';
+                gameFrame.setAttribute('frameborder', '0');
+                gameFrame.style.cssText = [
+                    'position: fixed',
+                    'top: 0',
+                    'left: 0',
+                    'width: 100vw',
+                    'height: 100vh',
+                    'border: 0',
+                    'margin: 0',
+                    'padding: 0',
+                    'background: transparent',
+                    'z-index: 1' // acima da splash do body, abaixo da loadingBar (z=999)
+                ].join(';');
+
+                // Ouvir erros internos do iframe (falha de rede, parse, etc).
+                // Note: erros JS dentro do bundle nao chegam aqui — eles disparam
+                // window.onerror DENTRO do iframe. O hook __onGameFrameError__
+                // cobre os casos do bootstrap.
+                gameFrame.onerror = function () {
+                    window.__onGameFrameError__('iframe onerror disparou');
+                };
+
+                gameFrame.src = '/play/subway/game.html' + (forceFresh ? '?_retry=' + Date.now() : '');
+                document.body.appendChild(gameFrame);
+                window.__GAME_FRAME__ = gameFrame; // expose pra freezeCanvas/watchdog
+
+                console.log('[parent] iframe do jogo injetado:', gameFrame.src);
+
+                // ════════════════════════════════════════════════════════════
+                // FIX TELA ROSA / SCALE MANAGER BUG — REFLOW REAL
+                // ════════════════════════════════════════════════════════════
+                // Sintoma: em alguns browsers (Safari, Edge split-screen, janelas
+                // pequenas) o Phaser inicializa o canvas com dimensões erradas
+                // (lê innerWidth/innerHeight antes do layout estabilizar). WebGL
+                // aloca buffer com tamanho invalido → texturas aparecem rosa/amarelo.
+                //
+                // Por que apenas dispatchEvent('resize') NÃO resolve:
+                //   - Event sintético dispara handlers mas NÃO causa reflow do browser
+                //   - Phaser.Scale lê valores cached do canvas, não recalcula tamanho
+                //
+                // Por que redimensionar a janela manualmente RESOLVE:
+                //   - Browser recalcula layout, novo viewport, novo offsetWidth/Height
+                //   - Phaser detecta a mudança real e refaz buffer WebGL
+                //
+                // Fix: alterna dimensões CSS do iframe (causa reflow real) E dispara
+                // resize sintético no iframe (notifica Phaser).
+                // forceScaleRefresh — simula resize real do iframe pra recalcular
+                // o WebGL buffer do Phaser (corrige tela rosa em janelas pequenas).
+                //
+                // ATENÇÃO: cada chamada interrompe o frame rate (reflow + Phaser
+                // refaz buffer). Por isso este fix:
+                //   1. Dispara só durante o BOOT do jogo (antes do gameplay)
+                //   2. Para no primeiro toque/click do usuário (gameplay começou)
+                //   3. Para se já confirmar que canvas tem dimensões corretas
+                let __scaleFixDone = false;
+
+                const forceScaleRefresh = async () => {
+                    try {
+                        if (__scaleFixDone) return;
+                        if (!gameFrame || !gameFrame.parentNode) return;
+                        const ifw = gameFrame.contentWindow;
+                        if (!ifw) return;
+
+                        // Skip se canvas já tem dimensão correta (não tem bug pra corrigir)
+                        try {
+                            const canvas = ifw.document?.querySelector('canvas');
+                            if (canvas && canvas.width > 100 && canvas.height > 100
+                                && Math.abs(canvas.width - ifw.innerWidth * (ifw.devicePixelRatio || 1)) < 10) {
+                                __scaleFixDone = true;
+                                console.log('[scale-fix] canvas OK desde o início, skip refresh');
+                                return;
+                            }
+                        } catch (_) {}
+
+                        // 1) Encolhe 50px — perceptível pro Phaser detectar
+                        gameFrame.style.width  = 'calc(100vw - 50px)';
+                        gameFrame.style.height = 'calc(100vh - 50px)';
+                        void gameFrame.offsetWidth;
+                        window.dispatchEvent(new Event('resize'));
+                        ifw.dispatchEvent(new Event('resize'));
+
+                        await new Promise(r => requestAnimationFrame(r));
+                        await new Promise(r => requestAnimationFrame(r));
+
+                        // 2) Volta ao tamanho original
+                        gameFrame.style.width  = '100vw';
+                        gameFrame.style.height = '100vh';
+                        void gameFrame.offsetWidth;
+                        window.dispatchEvent(new Event('resize'));
+                        ifw.dispatchEvent(new Event('resize'));
+
+                        // 3) Chama Phaser.Scale.refresh()/resize() direto se acessível
+                        try {
+                            const phaserGame = ifw.game
+                                            || ifw.phaser
+                                            || (ifw.Phaser && ifw.Phaser.GAMES && ifw.Phaser.GAMES[0]);
+                            if (phaserGame && phaserGame.scale) {
+                                if (typeof phaserGame.scale.refresh === 'function') {
+                                    phaserGame.scale.refresh();
+                                }
+                                if (typeof phaserGame.scale.resize === 'function') {
+                                    phaserGame.scale.resize(ifw.innerWidth, ifw.innerHeight);
+                                }
+                                console.log('[scale-fix] Phaser.Scale refresh+resize chamados');
+                            }
+                        } catch (_) {}
+                    } catch (e) {
+                        console.warn('[scale-fix] erro:', e?.message);
+                    }
+                };
+
+                // Para o fix permanentemente quando user interage (gameplay começou)
+                const stopScaleFix = () => {
+                    if (__scaleFixDone) return;
+                    __scaleFixDone = true;
+                    console.log('[scale-fix] interação detectada, parando refresh pra não travar gameplay');
+                };
+                gameFrame.addEventListener('load', () => {
+                    try {
+                        // Listeners no iframe pra detectar primeiro toque
+                        const ifw = gameFrame.contentWindow;
+                        ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
+                            ifw?.addEventListener(evt, stopScaleFix, { once: true, capture: true });
+                            ifw?.document?.addEventListener(evt, stopScaleFix, { once: true, capture: true });
+                        });
+                    } catch (_) {}
+
+                    // Apenas 2 disparos durante o boot — o necessário pra resolver a tela rosa
+                    // sem comprometer o gameplay tardio.
+                    setTimeout(forceScaleRefresh, 250);
+                    setTimeout(forceScaleRefresh, 1500);
+                });
+                // Backup pra Safari que pode não disparar load no iframe
+                setTimeout(forceScaleRefresh, 2500);
+            }
+
+            // Captura detalhes do Unhandled Promise Rejection pra debug
+            // (sem isso aparece só "[object Event]" sem info útil)
+            window.addEventListener('unhandledrejection', function (event) {
+                try {
+                    const reason = event.reason;
+                    let info = 'unknown';
+                    if (reason instanceof Event) {
+                        info = 'Event(' + reason.type + ') target=' + (reason.target?.src || reason.target?.tagName || 'unknown');
+                    } else if (reason instanceof Error) {
+                        info = reason.message + ' @ ' + (reason.stack || '').split('\n')[1];
+                    } else if (typeof reason === 'object') {
+                        try { info = JSON.stringify(reason); } catch (_) { info = String(reason); }
+                    } else {
+                        info = String(reason);
+                    }
+                    console.error('[unhandled-rejection] detalhe:', info, reason);
+                } catch (_) {}
+            });
+
+            try {
+                injectGameFrame(false);
+            } catch (err) {
+                window.__onGameFrameError__('falha ao injetar iframe: ' + (err && err.message));
+            }
+        }
+
+        /**
+         * Dispara POST de finalizacao em background com retry.
+         * NAO deve bloquear UI — o modal de vitoria/derrota ja esta na tela.
+         * Se falhar apos retries, guarda a intencao em localStorage para reenvio posterior
+         * (a sessao do servidor ainda tem a aposta pendente; o backend pode reconciliar).
+         */
+        function sendGameOutcomeAsync(endpoint, formData, tag) {
+            // ROBUSTEZ: anexa play_id em todo outcome (win/loss) — backend lê do body
+            // ao invés da PHP session que pode não persistir (Sanctum stateless).
+            try {
+                const playId = window.__GAME_PLAY_ID__;
+                if (playId) {
+                    if (formData instanceof FormData) {
+                        if (!formData.has('play_id')) formData.append('play_id', playId);
+                    } else if (formData == null) {
+                        formData = new FormData();
+                        formData.append('play_id', playId);
+                    }
+                }
+            } catch (_) { /* não quebra outcome se algo falhar */ }
+
+            const waitsForOfficialValue = String(tag || '').includes('/win');
+            return fetchApi(endpoint, 'POST', formData, {
+                timeout: waitsForOfficialValue ? API_TIMEOUTS.critical : API_TIMEOUTS.telemetry,
+                retries: waitsForOfficialValue ? 1 : 3,
+                backoffMs: 600,
+                tag
+            }).then(res => {
+                if (!res) {
+                    // Persistir para reenvio — key unica por aposta
+                    try {
+                        const pending = JSON.parse(localStorage.getItem('pendingGameOutcomes') || '[]');
+                        const payload = {};
+                        if (formData instanceof FormData) {
+                            for (const [k, v] of formData.entries()) payload[k] = v;
+                        }
+                        pending.push({ endpoint, payload, tag, ts: Date.now() });
+                        localStorage.setItem('pendingGameOutcomes', JSON.stringify(pending.slice(-10)));
+                    } catch (e) { /* storage cheio — ignora */ }
+                }
+                return res;
+            }).catch(err => {
+                try { console.warn('[outcome] falha inesperada:', tag, err && err.message); } catch (_) {}
+                return null;
+            });
+        }
+
+        /**
+         * winGame — mostra modal IMEDIATAMENTE, API vai em background.
+         * Racional: pesquisa de mercado (GLI-19 + padroes do setor) mostra que modal
+         * bloqueado por chamada HTTP eh anti-padrao e principal causa de "tela congelada"
+         * reportada em Blaze, EstrelaBet, Bet365 etc.
+         */
+        // Guard global: garante que SÓ UMA das funções de vitória executa por partida.
+        // Bug que isso resolve: bundle Phaser chama winGame(acumulado=45) E o onclick
+        // do botão #sair (iframe) chama showDirectWinModal() ao mesmo tempo. Ambas
+        // POSTavam /win e ambas chamavam showWinModal — a 2ª sobrescrevia o modal
+        // com R$ 0,00 e tirava o botão SACAR.
+        window.__winFlowLock = window.__winFlowLock || false;
+
+        async function winGame(valor) {
+            if (window.__winFlowLock) {
+                console.warn('[winGame] win flow já em execução, ignorando call duplicada', { valor });
+                return;
+            }
+            window.__winFlowLock = true;
+
+            pauseGame();
+            if (window.gameSessionControl) window.gameSessionControl.gameFinished();
+
+            // DEFESA — winGame com ganho <= 0 não é vitória real.
+            // Cenários: bundle Phaser dispara win sem o player ter coletado moedas,
+            // ou coin_rate zerado no admin. Mostrar "Você ganhou R$ 0,00" é pior
+            // que mostrar derrota — vira derrota.
+            const valorNumerico = parseFloat(valor);
+            if (!isFinite(valorNumerico) || valorNumerico <= 0) {
+                console.warn('[winGame] ganho <= 0 detectado, redirecionando pra loseGame', { valor });
+                return loseGame(valor, bet);
+            }
+
+            // Não tem cap aqui — meta_multiplier do admin é só pra ativar
+            // o botão "Retirar". O ganho real pode ser qualquer valor coletado
+            // (limite anti-fraude fica só no backend via MAX_WIN_MULTIPLIER).
+
+            const formData = new FormData();
+            formData.append('ganho', valorNumerico);
+            formData.append('bet', bet);
+            const result = await sendGameOutcomeAsync('/api/games/subway/win', formData, 'games/subway/win');
+            if (!result || result.success === false || (result.duplicate && result.status && result.status !== 'win')) {
+                showErrorScreen({
+                    title: gt('err_confirm_win_title'),
+                    message: (result && result.message) || gt('err_confirm_win_msg'),
+                    primaryLabel: gt('btn_back'),
+                    onPrimary: () => { window.location.href = '/'; }
+                });
+                return;
+            }
+            const officialValue = result.ganho != null ? result.ganho : 0;
+            // DEFESA EXTRA — se o servidor retornou ganho zerado por algum motivo
+            // (anti-cheat soft, race condition, etc), também trata como derrota.
+            if (!isFinite(parseFloat(officialValue)) || parseFloat(officialValue) <= 0) {
+                console.warn('[winGame] servidor retornou ganho <= 0, mostrando como derrota', { officialValue, result });
+                return loseGame(valor, bet);
+            }
+            showWinModal(officialValue);
+        }
+
+        function loseGame(accumuled, bet) {
+            // 1) UI imediata
+            showLoseModal(accumuled);
+            if (window.gameSessionControl) window.gameSessionControl.gameFinished();
+
+            // 2) API em background
+            sendGameOutcomeAsync('/api/games/subway/loss', null, 'games/subway/loss');
+        }
+
+        // Helper: detecta se está logado (mesmo critério usado em postGameRedirect)
+        function _isUserLogged() {
+            try { return !!(localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')); }
+            catch (_) { return false; }
+        }
+
+        // Helper: ajusta dinamicamente os textos dos CTAs dos modais conforme login.
+        // Logado:    Win  → "Jogar Novamente"      |  Lose → "Tentar Novamente" + "Voltar ao Início"
+        // Deslogado: Win  → "Criar Conta"          |  Lose → "Tentar Novamente" + "Voltar ao Início"
+        // (Em ambos os casos, ao clicar redireciona pra home com modal de depósito ou cadastro.)
+        function _adjustPostGameCTAs() {
+            try {
+                const logged = _isUserLogged();
+
+                // O texto dos CTAs agora fica num <span data-i18n> (após o ícone SVG),
+                // já traduzido pelo idioma do clone (applyGameI18n). Aqui só ajustamos
+                // pelo estado de login, usando gt() pra MANTER o idioma — antes era
+                // hardcoded em PT, o que revertia a tradução nos clones es/en.
+                const setCta = (btn, txt) => {
+                    if (!btn) return;
+                    const span = btn.querySelector('span[data-i18n], span');
+                    if (span) { span.textContent = txt; span.removeAttribute('data-i18n'); }
+                };
+
+                // Win modal: botão único → "Jogar Novamente" (logado) / "Criar Conta" (deslogado)
+                setCta(document.querySelector('#winModal .gv-cta'),
+                    logged ? gt('win_play_again') : gt('create_account'));
+
+                // Lose modal: botão primário (último) → "Depositar Novamente" / "Criar Conta".
+                // O secundário ("Voltar ao Início") não muda.
+                const loseCtas = document.querySelectorAll('#loseModal .gv-cta');
+                if (loseCtas && loseCtas.length >= 2) {
+                    setCta(loseCtas[loseCtas.length - 1],
+                        logged ? gt('lose_deposit') : gt('create_account'));
+                }
+            } catch (_) { /* não bloqueia o modal se algo falhar */ }
+        }
+
+        function showWinModal(valor) {
+            pauseGame()
+
+            const winAmountElement = document.querySelector('#winModal .win-amount')
+            if (winAmountElement) {
+                const n = parseFloat(valor)
+                // Moeda segue o clone (R$/€/$/£). Valor numérico é o mesmo.
+                const v = (isFinite(n) ? n : 0).toFixed(2).replace('.', ',')
+                winAmountElement.textContent = (window.gmoney ? window.gmoney(n) : `R$ ${v}`)
+            }
+
+            _adjustPostGameCTAs();
+
+            // Botão Sacar — só aparece se ganho > 0 E user logado.
+            // Se deslogado, manter só o CTA principal (que já redireciona pra cadastro).
+            const withdrawBtn = document.getElementById('winWithdrawBtn')
+            if (withdrawBtn) {
+                const ganho = parseFloat(valor) || 0
+                const logged = !!localStorage.getItem('auth_token')
+                withdrawBtn.style.display = (ganho > 0 && logged) ? 'inline-flex' : 'none'
+            }
+
+            const modal = document.getElementById('winModal')
+            if (modal) {
+                modal.style.display = 'flex'
+            }
+        }
+
+        /**
+         * Fecha o modal de vitória e leva o user direto pro fluxo de saque na home.
+         * Usa flag em localStorage que o NavBar.vue lê em checkLocalStorageModals.
+         */
+        function closeWinModalAndWithdraw() {
+            const modal = document.getElementById('winModal')
+            if (modal) modal.style.display = 'none'
+
+            try { localStorage.setItem('openWithdrawModal', 'true') } catch (_) {}
+            window.location.href = '/'
+        }
+
+        function showLoseModal(accumuled) {
+            pauseGame()
+
+            _adjustPostGameCTAs();
+
+            const modal = document.getElementById('loseModal')
+            if (modal) {
+                modal.style.display = 'flex'
+            }
+        }
+
+        // ============================================================
+        // POST-GAME REDIRECT — regra do produto:
+        //  Logado:    qualquer botão (ganhou/perdeu) → home + modal de DEPÓSITO
+        //  Deslogado: qualquer botão (ganhou/perdeu) → home + modal de CADASTRO
+        //
+        // Detecção de login: localStorage.auth_token (mesmo critério do NavBar.vue).
+        // Os flags openDepositModal / openRegisterModal são lidos pelo NavBar
+        // assim que a home carrega (checkLocalStorageModals).
+        // ============================================================
+        function postGameRedirect() {
+            try {
+                const isLogged = !!(localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token'));
+                // Limpa flags antigos pra não disparar modal errado
+                localStorage.removeItem('openBetModal');
+                localStorage.removeItem('openDepositModal');
+                localStorage.removeItem('openRegisterModal');
+
+                if (isLogged) {
+                    localStorage.setItem('openDepositModal', 'true');
+                } else {
+                    localStorage.setItem('openRegisterModal', 'true');
+                }
+            } catch (e) { /* localStorage indisponível — segue redirect mesmo assim */ }
+
+            window.location.href = '/';
+        }
+
+        function closeWinModal() {
+            const modal = document.getElementById('winModal')
+            if (modal) {
+                modal.style.display = 'none'
+            }
+            postGameRedirect();
+        }
+
+        function closeLoseModal() {
+            const modal = document.getElementById('loseModal')
+            if (modal) {
+                modal.style.display = 'none'
+            }
+            postGameRedirect();
+        }
+
+        /* ============================================================
+           Scroll lock dos modais GV (mesma lógica do presell, defensiva)
+           ============================================================ */
+        (function gvScrollLockSetup() {
+            const modalIds = ['winModal', 'loseModal'];
+
+            function refreshLock() {
+                try {
+                    const html = document.documentElement;
+                    const body = document.body;
+                    if (!html || !body) return;
+                    let anyOpen = false;
+                    for (let i = 0; i < modalIds.length; i++) {
+                        const el = document.getElementById(modalIds[i]);
+                        if (!el) continue;
+                        if (el.style && el.style.display === 'flex' && el.classList && el.classList.contains('gv-active')) {
+                            anyOpen = true;
+                            break;
+                        }
+                    }
+                    html.classList.toggle('gv-locked', anyOpen);
+                    body.classList.toggle('gv-locked', anyOpen);
+                } catch (e) { try { console.warn('[gvScrollLock]', e && e.message); } catch (_) {} }
+            }
+
+            function startObserving() {
+                try {
+                    refreshLock();
+                    modalIds.forEach(function(id) {
+                        const el = document.getElementById(id);
+                        if (!el) return;
+                        try {
+                            const obs = new MutationObserver(refreshLock);
+                            obs.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
+                        } catch (_) {}
+                    });
+                } catch (_) {}
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', startObserving);
+            } else if (document.body) {
+                startObserving();
+            } else {
+                window.addEventListener('load', startObserving);
+            }
+        })();
+
+        // Helper: retorna o window/document do iframe do jogo (ou do parent
+        // como fallback). Mantem mesma logica de pausa quando o jogo migra
+        // entre top-level (legacy) e iframe (novo modelo).
+        function _gameContext() {
+            const frame = window.__GAME_FRAME__;
+            try {
+                if (frame && frame.contentWindow && frame.contentDocument) {
+                    return { win: frame.contentWindow, doc: frame.contentDocument };
+                }
+            } catch (_) { /* same-origin garantido, mas defensivo */ }
+            return { win: window, doc: document };
+        }
+
+        function freezeCanvas() {
+            // Congelar apenas a renderizacao do canvas.
+            // Em modelo iframe, mexemos no requestAnimationFrame DO IFRAME —
+            // overriding o do parent nao afeta o Phaser que roda dentro.
+            try {
+                const ctx = _gameContext();
+                const canvas = ctx.doc.querySelector('canvas');
+                if (canvas) {
+                    // Metodo 1: pausar via RequestAnimationFrame do iframe
+                    if (!ctx.win._gameRenderPaused) {
+                        ctx.win._gameRenderPaused = true;
+                        ctx.win._originalRequestAnimationFrame = ctx.win.requestAnimationFrame;
+                        ctx.win.requestAnimationFrame = function (callback) {
+                            if (ctx.win._gameRenderPaused) return -1;
+                            return ctx.win._originalRequestAnimationFrame(callback);
+                        };
+                    }
+
+                    // Metodo 2: pausar ticker do PIXI se disponivel (no iframe)
+                    if (ctx.win.app && ctx.win.app.ticker) {
+                        ctx.win._originalTickerSpeed = ctx.win.app.ticker.speed;
+                        ctx.win.app.ticker.speed = 0;
+                    }
+
+                    // Efeito visual no canvas
+                    canvas.style.filter = 'blur(1px) brightness(0.8) saturate(0.9)';
+                    canvas.style.pointerEvents = 'none';
+                }
+
+                console.log('Canvas renderizacao pausada, jogo continua em background');
+            } catch (e) {
+                console.log('Erro ao pausar renderizacao:', e);
+            }
+        }
+
+        function unfreezeCanvas() {
+            try {
+                const ctx = _gameContext();
+
+                // Restaurar requestAnimationFrame do iframe
+                if (ctx.win._gameRenderPaused && ctx.win._originalRequestAnimationFrame) {
+                    ctx.win._gameRenderPaused = false;
+                    ctx.win.requestAnimationFrame = ctx.win._originalRequestAnimationFrame;
+                    delete ctx.win._originalRequestAnimationFrame;
+                }
+
+                // Restaurar ticker do PIXI
+                if (ctx.win.app && ctx.win.app.ticker && ctx.win._originalTickerSpeed !== undefined) {
+                    ctx.win.app.ticker.speed = ctx.win._originalTickerSpeed;
+                    delete ctx.win._originalTickerSpeed;
+                }
+
+                // Restaurar canvas
+                const canvas = ctx.doc.querySelector('canvas');
+                if (canvas) {
+                    canvas.style.filter = 'none';
+                    canvas.style.pointerEvents = 'auto';
+                }
+
+                console.log('Canvas renderizacao retomada');
+            } catch (e) {
+                console.log('Erro ao retomar renderizacao:', e);
+            }
+        }
+
+        // Função de compatibilidade - apenas congela canvas
+        function pauseGame() {
+            freezeCanvas();
+        }
+
+        // Função de compatibilidade - apenas descongela canvas
+        function resumeGame() {
+            unfreezeCanvas();
+        }
+
+        function restartGame() {
+            location.reload()
+        }
+
+        function checkUserAndRedirect() {
+            // Marcar jogo como finalizado quando usuário quer encerrar
+            if (window.gameSessionControl) {
+                window.gameSessionControl.gameFinished();
+            }
+
+            localStorage.setItem('openDepositModal', 'true')
+
+            showEndBetModal()
+        }
+
+        function redirectToHome() {
+            // Reaproveita o helper único — mesma lógica de detecção de login.
+            postGameRedirect();
+        }
+
+        function showEndBetModal() {
+            pauseGame()
+
+            const modal = document.getElementById('endBetModal')
+            if (modal) {
+                modal.style.display = 'flex'
+            }
+        }
+
+        function closeEndBetModal() {
+            const modal = document.getElementById('endBetModal')
+            if (modal) {
+                modal.style.display = 'none'
+            }
+
+            resumeGame()
+        }
+
+        function confirmEndBet() {
+            const modal = document.getElementById('endBetModal')
+            if (modal) {
+                modal.style.display = 'none'
+            }
+
+            // Ao confirmar encerramento, redirecionar para página inicial
+            window.location.href = '/'
+        }
+
+        // NOTA: o forceHideMetaCard / setTimeout(4s) que existia aqui foi
+        // REMOVIDO. O card .meta migrou pro game.html (vive dentro do iframe),
+        // entao parent's document.querySelector('.container-fill-meta') nao
+        // o encontra mais. O bundle Phaser dentro do iframe controla a
+        // visibilidade do card via container_meta.style.display = 'flex'
+        // quando esta pronto pra mostrar a meta.
+
+        getData()
+    </script>
+
+    <script src="/play/subway/js/game.js" async></script>
+
+    <meta charset="UTF-8">
+
+    <title>Subway Cash</title>
+    <link rel="icon" href="/assets/games/subway/icon.png" type="image/png">
+
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="viewport"
+        content="height=device-height, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <link rel="manifest" href="subwaysurfers.webmanifest">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <meta name="robots" content="noindex,nofollow" />
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+
+    <style>
+        @font-face {
+            font-family: right grotesk;
+            src: url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840ac431189cac_PPRightGrotesk-SpatialBlack.woff2) format('woff2'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840a3dcf189ca0_PPRightGrotesk-SpatialBlack.eot) format('embedded-opentype'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840aab3e189c9c_PPRightGrotesk-SpatialBlack.woff) format('woff'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840a0fc5189c9d_PPRightGrotesk-SpatialBlack.ttf) format('truetype'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840aa4bf189ca1_PPRightGrotesk-SpatialBlack.otf) format('opentype');
+            font-weight: 900;
+            font-style: normal;
+            font-display: swap
+        }
+
+        .primary-button {
+            /* padding: 16px 40px; */
+            /* border-color: #1f2024; */
+            border-radius: 20px;
+            background-color: white;
+            /* padding: 16px; */
+            height: 20px;
+            width: 100px;
+            /* box-shadow: -3px 3px 0 0 #1f2024; */
+            /* -webkit-transition: background-color 200ms ease, box-shadow 200ms ease, -webkit-transform 200ms ease; */
+            /* transition: background-color 200ms ease, box-shadow 200ms ease, -webkit-transform 200ms ease; */
+            /* transition: background-color 200ms ease, transform 200ms ease, box-shadow 200ms ease, -webkit-transform 200ms ease; */
+            font-family: right grotesk, sans-serif;
+            color: lime;
+            font-size: 1.25em;
+            text-align: center;
+            letter-spacing: .12em;
+            cursor: pointer;
+
+        }
+
+        /* .primary-button:hover {
+            background-color: #e42c7f;
+            box-shadow: -6px 6px 0 0 #1f2024;
+            -webkit-transform: translate(4px, -4px);
+            -ms-transform: translate(4px, -4px);
+            transform: translate(4px, -4px)
+        } */
+
+        body,
+        html {
+            margin: 0;
+            height: 100%;
+            background-color: #0b316b;
+            overflow: hidden;
+            background-image: url('/play/subway/assets/preload/splash.png');
+            background-repeat: no-repeat;
+            background-position: center 50%;
+            background-size: 60% auto;
+        }
+
+        #message {
+            text-align: center;
+            font-size: 8px;
+            z-index: 5;
+            font-family: "Verdana", sans-serif;
+            color: #fff;
+            position: fixed;
+            width: 100%;
+            z-index: 9999;
+            pointer-events: none;
+        }
+
+        .dot {
+            display: inline;
+            margin-left: 0.2em;
+            margin-right: 0.2em;
+            position: relative;
+            top: -1em;
+            font-size: 3.5em;
+            opacity: 0;
+            animation: showHideDot 2.5s ease-in-out infinite;
+        }
+
+        .dot.one {
+            animation-delay: 0.2s;
+        }
+
+        .dot.two {
+            animation-delay: 0.4s;
+        }
+
+        .dot.three {
+            animation-delay: 0.6s;
+        }
+
+        @keyframes showHideDot {
+            0% {
+                opacity: 0;
+            }
+
+            50% {
+                opacity: 1;
+            }
+
+            60% {
+                opacity: 1;
+            }
+
+            100% {
+                opacity: 0;
+            }
+        }
+
+
+        button#sair {
+            position: fixed;
+            display: none;
+            top: 260px;
+            right: 2px;
+            background: whitesmoke;
+            color: #22c55e;
+            padding: 0.7rem;
+            font-family: 'Lilita One', cursive;
+            font-size: 1.4rem;
+            font-weight: 400;
+            text-align: center;
+            cursor: pointer;
+            border: none;
+            width: max-content;
+            height: fit-content;
+            border-radius: 10px;
+            z-index: 100000;
+            border-bottom-right-radius: 0px;
+            border-top-right-radius: 0px;
+            animation: spinIn 1s ease-out;
+
+        }
+
+        @keyframes spinIn {
+            0% {
+                transform: rotate(-360deg) scale(0.5);
+                opacity: 0;
+            }
+
+            50% {
+                transform: rotate(-180deg) scale(0.8);
+                opacity: 0.7;
+            }
+
+            100% {
+                transform: rotate(0deg) scale(1);
+                opacity: 1;
+            }
+        }
+
+        @media (max-width: 910px) {
+            button#sair {
+                font-size: 1.3rem;
+                padding: 0.6rem;
+                right: 1px;
+                top: 240px;
+            }
+        }
+
+        @media (max-height: 719px) {
+            button#sair {
+                font-size: 1.35rem;
+                padding: 0.7rem;
+                right: 1px;
+                top: 250px;
+            }
+        }
+
+        @media (max-width: 599px) {
+            button#sair {
+                font-size: 1.4rem;
+                padding: 0.5rem;
+                right: 0px;
+                top: 220px;
+                border-bottom-right-radius: 10px;
+                border-top-right-radius: 10px;
+                margin-right: 5px;
+            }
+        }
+
+        .container-fill-meta {
+            position: absolute;
+            top: 12em;
+            right: 10px;
+            height: fit-content;
+        }
+
+        .meta {
+            color: #22c55e;
+            font-weight: 400;
+            font-size: 1.2rem;
+            font-family: 'Lilita One', cursive;
+            /* margin-left: 0.5em; */
+        }
+
+        .meta-text {
+            margin-left: 0.5em;
+            color: #22c55e;
+            font-weight: 400;
+            font-size: 1.2rem;
+            font-family: 'Lilita One', cursive;
+        }
+
+        .into-container-fill-meta {
+            position: relative;
+            width: 100%;
+            height: fit-content;
+            z-index: 999;
+        }
+
+        .meta-card {
+            width: max-content;
+            background-color: rgba(0, 0, 0, 0.39);
+            color: #fff;
+            z-index: 10;
+            padding: 0.8rem;
+            text-align: center;
+            font-family: 'Lilita One', cursive;
+            font-size: 1.2rem;
+            font-weight: 400;
+            border-radius: 10px;
+            margin-right: 10px;
+            position: fixed;
+            right: 2px;
+            top: 180px;
+            display: none;
+        }
+
+        @media (max-width: 910px) {
+            .container-fill-meta {
+                top: 16vh;
+            }
+
+            .meta-card {
+                font-size: 1.1rem;
+                padding: 0.6rem;
+                right: 1px;
+                top: 160px;
+            }
+        }
+
+        @media (max-height: 719px) {
+            .container-fill-meta {
+                top: 21vh;
+            }
+
+            .meta-card {
+                font-size: 1.15rem;
+                padding: 0.7rem;
+                right: 1px;
+                top: 170px;
+            }
+        }
+
+        @media (max-width: 599px) {
+            .container-fill-meta {
+                top: 16vh;
+            }
+
+            .meta-card {
+                font-size: 1.4rem;
+                padding: 0.5rem;
+                right: -2px;
+                top: 130px;
+                margin-right: 0px;
+                border-bottom-right-radius: 0px;
+                border-top-right-radius: 0px;
+            }
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 2147483647 !important;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.31);
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Esconder overlay do jogo quando modal estiver ativo */
+        .modal[style*="display: flex"]~* .game-overlay,
+        .modal[style*="display: flex"]~.game-overlay,
+        .game-overlay {
+            z-index: 1 !important;
+        }
+
+        /* Forçar modal sempre no topo */
+        .modal[style*="display: flex"] {
+            z-index: 2147483647 !important;
+        }
+
+        .modal-content {
+            background-color: #fff;
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+            width: 90vw;
+            max-width: 380px;
+            height: fit-content;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 32px;
+            position: absolute;
+            z-index: 2147483647 !important;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            animation: modalSlideIn 0.4s ease-out;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        @media (min-width: 1024px) {
+            .modal-content {
+                width: 40vw;
+                max-width: 600px;
+            }
+        }
+
+        @keyframes modalSlideIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.9);
+            }
+
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        /* Win Modal Styles */
+        .win-modal .modal-header {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            align-items: center;
+        }
+
+        .win-modal .success-icon {
+            color: #86efac;
+            width: 62px;
+            height: 62px;
+        }
+
+        @media (min-width: 1024px) {
+            .win-modal .success-icon {
+                width: 100px;
+                height: 100px;
+            }
+        }
+
+        .win-modal h2 {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.75rem;
+            color: rgb(38, 102, 206);
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            margin: 0;
+        }
+
+        @media (min-width: 1024px) {
+            .win-modal h2 {
+                font-size: 2.125rem;
+            }
+        }
+
+        .win-modal .description {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.125rem;
+            color: rgb(23, 122, 59);
+            text-align: center;
+            margin: 0;
+            font-weight: 200;
+            line-height: 1.5;
+        }
+
+        @media (min-width: 1024px) {
+            .win-modal .description {
+                font-size: 1.25rem;
+            }
+        }
+
+        .win-modal .challenge-text {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.125rem;
+            font-weight: 200;
+            color: #1f2937;
+            text-align: center;
+            margin: 0;
+        }
+
+        @media (min-width: 1024px) {
+            .win-modal .challenge-text {
+                font-size: 1.25rem;
+            }
+        }
+
+        .win-modal .create-btn {
+            font-family: 'Lilita One', cursive;
+            color: white;
+            width: fit-content;
+            padding: 0 16px;
+            font-size: 1.25rem;
+            height: 40px;
+            background-color: rgb(23, 122, 59);
+            border-radius: 4px;
+            border: none;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            font-weight: 400;
+        }
+
+        @media (min-width: 1024px) {
+            .win-modal .create-btn {
+                height: 48px;
+            }
+        }
+
+        .win-modal .create-btn:hover {
+            background-color: #16a34a;
+        }
+
+        /* Lose Modal Styles */
+        .lose-modal .modal-header {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .lose-modal .error-icon {
+            color: #f43f5e;
+            width: 62px;
+            height: 62px;
+        }
+
+        @media (min-width: 1024px) {
+            .lose-modal .error-icon {
+                width: 100px;
+                height: 100px;
+            }
+        }
+
+        .lose-modal h2 {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.75rem;
+            color: rgb(38, 102, 206);
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            margin: 0;
+        }
+
+        @media (min-width: 1024px) {
+            .lose-modal h2 {
+                font-size: 2.125rem;
+            }
+        }
+
+        .lose-modal .description {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.125rem;
+            color: rgb(23, 122, 59);
+            text-align: center;
+            margin: 0;
+            font-weight: 200;
+            line-height: 1.5;
+        }
+
+        @media (min-width: 1024px) {
+            .lose-modal .description {
+                font-size: 1.25rem;
+            }
+        }
+
+        .lose-modal .challenge-text {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.125rem;
+            font-weight: 200;
+            color: #1f2937;
+            text-align: center;
+            margin: 0;
+        }
+
+        @media (min-width: 1024px) {
+            .lose-modal .challenge-text {
+                font-size: 1.25rem;
+            }
+        }
+
+        .lose-modal .create-btn {
+            font-family: 'Lilita One', cursive;
+            color: white;
+            width: fit-content;
+            padding: 0 16px;
+            font-size: 1.25rem;
+            height: 40px;
+            background-color: rgb(23, 122, 59);
+            border-radius: 4px;
+            border: none;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            font-weight: 400;
+        }
+
+        @media (min-width: 1024px) {
+            .lose-modal .create-btn {
+                height: 48px;
+            }
+        }
+
+        .lose-modal .create-btn:hover {
+            background-color: #16a34a;
+        }
+
+        /* Container para os botões do modal de perda */
+        .lose-modal .button-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            align-items: center;
+            width: 100%;
+        }
+
+        .lose-modal .button-container .create-btn {
+            width: 180px;
+            min-width: 180px;
+            height: 48px;
+        }
+
+        @media (min-width: 1024px) {
+            .lose-modal .button-container .create-btn {
+                height: 52px;
+            }
+        }
+
+        /* Botão "Voltar ao Início" com estilo específico */
+        .lose-modal .button-container .create-btn:first-child {
+            background-color: white;
+            color: rgb(23, 122, 59);
+            border: 2px solid rgb(23, 122, 59);
+        }
+
+        .lose-modal .button-container .create-btn:first-child:hover {
+            background-color: rgb(248, 250, 252);
+            color: rgb(23, 122, 59);
+        }
+
+        /* Texto de bônus abaixo dos botões */
+        .lose-modal .bonus-text {
+            font-family: 'Lilita One', cursive;
+            font-size: 0.875rem;
+            color: #6b7280;
+            text-align: center;
+            margin: 8px 0 0 0;
+            font-weight: 200;
+            line-height: 1.3;
+        }
+
+        @media (min-width: 1024px) {
+            .lose-modal .bonus-text {
+                font-size: 1rem;
+            }
+        }
+
+        /* End Bet Modal Styles */
+        .end-bet-modal .modal-header {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .end-bet-modal .question-icon {
+            color: #ffa500;
+            width: 62px;
+            height: 62px;
+        }
+
+        @media (min-width: 1024px) {
+            .end-bet-modal .question-icon {
+                width: 100px;
+                height: 100px;
+            }
+        }
+
+        .end-bet-modal h2 {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.75rem;
+            color: rgb(38, 102, 206);
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            margin: 0;
+        }
+
+        .end-bet-modal .description {
+            font-family: 'Lilita One', cursive;
+            font-size: 1.125rem;
+            color: rgb(23, 122, 59);
+            text-align: center;
+            margin: 0;
+            font-weight: 200;
+            line-height: 1.5;
+        }
+
+        @media (min-width: 1024px) {
+            .end-bet-modal .description {
+                font-size: 1.25rem;
+            }
+        }
+
+        .end-bet-modal .button-container {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .end-bet-modal .confirm-btn {
+            font-family: 'Lilita One', cursive;
+            color: white;
+            width: fit-content;
+            padding: 0 16px;
+            font-size: 1.25rem;
+            height: 40px;
+            background-color: rgb(23, 122, 59);
+            border-radius: 4px;
+            border: none;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            font-weight: 400;
+        }
+
+        .end-bet-modal .cancel-btn {
+            font-family: 'Lilita One', cursive;
+            color: white;
+            width: fit-content;
+            padding: 0 16px;
+            font-size: 1.25rem;
+            height: 40px;
+            background-color: #4B5563;
+            border-radius: 4px;
+            border: none;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            font-weight: 400;
+        }
+
+        .end-bet-modal .confirm-btn:hover {
+            background-color: #16a34a;
+        }
+
+        .end-bet-modal .cancel-btn:hover {
+            background-color: #374151;
+        }
+
+        /* ============================================================
+           GV (Game Victory) — modal redesign isolado, prefixo .gv-
+           Não interfere com .modal/.cashout-modal/.lose-modal originais
+           ============================================================ */
+        #cashOutModal.gv-active .modal-content,
+        #winLoggedModal.gv-active .modal-content,
+        #loseModal.gv-active .modal-content,
+        #loseLoggedModal.gv-active .modal-content { display: none !important; }
+        #cashOutModal.gv-active,
+        #winLoggedModal.gv-active,
+        #loseModal.gv-active,
+        #loseLoggedModal.gv-active {
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(4px);
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            padding: 16px;
+            box-sizing: border-box;
+        }
+        /* Lock total quando modal GV está aberto (classe controlada via JS) */
+        html.gv-locked,
+        body.gv-locked {
+            overflow: hidden !important;
+            overflow-x: hidden !important;
+            max-width: 100vw !important;
+            position: relative !important;
+        }
+        /* Fallback CSS-only: tenta o :has() pra navegadores modernos */
+        body:has(.modal.gv-active[style*="display: flex"]) {
+            overflow-x: hidden;
+            max-width: 100vw;
+        }
+
+        .gv-card {
+            position: relative;
+            width: min(440px, 94vw);
+            max-height: 92vh;
+            overflow-y: auto;
+            overflow-x: visible;
+            border-radius: 28px;
+            background: linear-gradient(180deg, #FFFFFF 0%, #FFF8E7 100%);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 0 0 6px #FFFFFF;
+            padding: 22px 22px 28px;
+            font-family: 'Poppins', 'Segoe UI', sans-serif;
+            isolation: isolate;
+        }
+
+        /* Confete decorativo (gerado com gradients) */
+        .gv-card::before,
+        .gv-card::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            border-radius: inherit;
+            z-index: 0;
+            background-image:
+                radial-gradient(circle 4px at 14% 8%, #4FC3F7 100%, transparent 0),
+                radial-gradient(circle 3px at 82% 12%, #66BB6A 100%, transparent 0),
+                radial-gradient(circle 5px at 26% 22%, #FFC107 100%, transparent 0),
+                radial-gradient(circle 3px at 70% 28%, #EF5350 100%, transparent 0),
+                radial-gradient(circle 4px at 88% 40%, #4FC3F7 100%, transparent 0),
+                radial-gradient(circle 3px at 8%  46%, #FFC107 100%, transparent 0),
+                radial-gradient(circle 4px at 12% 72%, #66BB6A 100%, transparent 0),
+                radial-gradient(circle 3px at 90% 76%, #EF5350 100%, transparent 0),
+                radial-gradient(circle 5px at 28% 88%, #4FC3F7 100%, transparent 0),
+                radial-gradient(circle 4px at 78% 92%, #FFC107 100%, transparent 0);
+            opacity: 0.55;
+        }
+        .gv-card::after {
+            background-image:
+                linear-gradient(45deg, transparent 49%, #FFC107 49% 51%, transparent 51%) 18% 18% / 14px 4px no-repeat,
+                linear-gradient(-30deg, transparent 49%, #66BB6A 49% 51%, transparent 51%) 80% 22% / 14px 4px no-repeat,
+                linear-gradient(60deg, transparent 49%, #4FC3F7 49% 51%, transparent 51%) 22% 70% / 14px 4px no-repeat,
+                linear-gradient(-50deg, transparent 49%, #EF5350 49% 51%, transparent 51%) 78% 82% / 14px 4px no-repeat;
+            opacity: 0.7;
+        }
+
+        /* Moedas decorativas */
+        .gv-coin {
+            position: absolute;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #FFE082 0%, #FFB300 60%, #B8860B 100%);
+            box-shadow:
+                0 4px 8px rgba(0, 0, 0, 0.3),
+                inset 0 -4px 6px rgba(0, 0, 0, 0.2),
+                inset 0 4px 4px rgba(255, 255, 255, 0.4);
+            z-index: 1;
+            pointer-events: none;
+        }
+        .gv-coin::before {
+            content: "$";
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Poppins', sans-serif;
+            font-weight: 900;
+            font-size: 24px;
+            color: #B8860B;
+            text-shadow: 0 1px 0 rgba(255,255,255,0.4);
+        }
+        /* Moedas SEMPRE dentro do card (sem negative offset) — elimina overflow horizontal */
+        .gv-coin--tl { top: 130px; left: 8px;  transform: rotate(-12deg); width: 38px; height: 38px; }
+        .gv-coin--tr { top: 170px; right: 8px; transform: rotate(15deg);  width: 40px; height: 40px; }
+        .gv-coin--br { bottom: 110px; right: 8px; transform: rotate(-8deg); width: 40px; height: 40px; }
+        .gv-coin--bl { bottom: 60px;  left: 8px;  transform: rotate(20deg); width: 36px; height: 36px; }
+
+        /* Pílula META no topo */
+        .gv-meta-pill {
+            position: relative;
+            z-index: 2;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: auto;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            font-size: 13px;
+            color: #424242;
+            font-weight: 600;
+        }
+        .gv-meta-pill .gv-meta-icon { color: #E53935; }
+        .gv-meta-pill .gv-meta-label { color: #757575; font-weight: 500; }
+        .gv-meta-pill .gv-meta-value { color: #1B5E20; font-weight: 800; }
+
+        .gv-topbar {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 4px;
+        }
+
+        .gv-content {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .gv-logo {
+            width: 150px;
+            height: auto;
+            margin: 8px 0 6px;
+            filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.15));
+        }
+
+        .gv-title {
+            margin: 6px 0 16px;
+            font-size: 1.7rem;
+            font-weight: 800;
+            line-height: 1.15;
+            color: #1565C0;
+            letter-spacing: 0.01em;
+            text-transform: none;
+            text-shadow: none;
+        }
+
+        /* Pílula PREMIUM do valor — gold metallic + 3D + sparkles + shimmer */
+        .gv-value-pill {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 240px;
+            padding: 16px 56px;
+            margin: 6px 0 24px;
+            border-radius: 999px;
+            border: 4px solid #0D47A1;
+            background:
+                linear-gradient(180deg,
+                    #FFE99A 0%,
+                    #FFD54F 18%,
+                    #FFB300 50%,
+                    #FF8F00 82%,
+                    #E68900 100%);
+            box-shadow:
+                0 0 0 2px rgba(255, 215, 0, 0.5),
+                0 14px 32px rgba(255, 152, 0, 0.45),
+                0 8px 20px rgba(0, 0, 0, 0.35),
+                inset 0 -6px 0 rgba(0, 0, 0, 0.18),
+                inset 0 -2px 6px rgba(180, 100, 0, 0.4),
+                inset 0 4px 0 rgba(255, 255, 255, 0.55),
+                inset 0 8px 14px rgba(255, 255, 255, 0.35);
+            overflow: hidden;
+        }
+        /* Brilho metálico que cruza a pílula */
+        .gv-value-pill::before {
+            content: "";
+            position: absolute;
+            top: 0; bottom: 0;
+            left: -60%;
+            width: 50%;
+            background: linear-gradient(
+                100deg,
+                transparent 0%,
+                rgba(255, 255, 255, 0.55) 45%,
+                rgba(255, 255, 255, 0.7) 50%,
+                rgba(255, 255, 255, 0.55) 55%,
+                transparent 100%);
+            transform: skewX(-20deg);
+            animation: gv-pill-shimmer 3.4s ease-in-out infinite;
+            pointer-events: none;
+        }
+        /* Highlight superior horizontal (shine) */
+        .gv-value-pill::after {
+            content: "";
+            position: absolute;
+            top: 4px;
+            left: 16px;
+            right: 16px;
+            height: 32%;
+            border-radius: 999px;
+            background: linear-gradient(180deg,
+                rgba(255, 255, 255, 0.55) 0%,
+                rgba(255, 255, 255, 0.0) 100%);
+            pointer-events: none;
+        }
+        @keyframes gv-pill-shimmer {
+            0%   { left: -60%; }
+            55%  { left: 130%; }
+            100% { left: 130%; }
+        }
+
+        .gv-value-pill #cashOutValue,
+        .gv-value-pill #winLoggedValue,
+        .gv-value-pill .win-amount {
+            position: relative;
+            z-index: 1;
+            font-family: 'Lilita One', 'Russo One', 'Poppins', cursive;
+            font-size: 2.4rem;
+            font-weight: 400; /* Lilita One ja e bold por design */
+            color: #FFFFFF;
+            letter-spacing: 0.04em;
+            line-height: 1;
+            -webkit-text-stroke: 2.5px #0D47A1;
+            paint-order: stroke fill;
+            text-shadow:
+                0 2px 0 #0D47A1,
+                0 3px 0 #0A3782,
+                0 4px 0 #0A3782,
+                0 5px 8px rgba(0, 0, 0, 0.4);
+            white-space: nowrap;
+        }
+        /* Sparkles nas laterais */
+        .gv-value-pill .gv-sparkle {
+            position: absolute;
+            z-index: 2;
+            color: #FFFFFF;
+            filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.9))
+                    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+            animation: gv-sparkle-twinkle 1.8s ease-in-out infinite;
+        }
+        .gv-value-pill .gv-sparkle--l { left: 14px; top: 50%; transform: translateY(-50%); }
+        .gv-value-pill .gv-sparkle--r { right: 14px; top: 50%; transform: translateY(-50%); animation-delay: 0.6s; }
+        @keyframes gv-sparkle-twinkle {
+            0%, 100% { opacity: 0.4; transform: translateY(-50%) scale(0.85) rotate(0deg); }
+            50%      { opacity: 1;   transform: translateY(-50%) scale(1.15) rotate(180deg); }
+        }
+
+        .gv-praise {
+            margin: 0 0 6px;
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #2E7D32;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            line-height: 1.25;
+        }
+        .gv-praise .gv-diamond {
+            color: #2E7D32;
+            display: inline-block;
+            margin: 0 4px;
+            transform: translateY(-1px);
+        }
+
+        .gv-subtitle {
+            margin: 4px 0 18px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #424242;
+            line-height: 1.35;
+            max-width: 320px;
+        }
+
+        .gv-perks {
+            list-style: none;
+            padding: 12px 14px;
+            margin: 0 0 22px;
+            border: 1.5px solid rgba(0, 0, 0, 0.08);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+        }
+        .gv-perks li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            text-align: left;
+            font-size: 0.78rem;
+            line-height: 1.3;
+            color: #424242;
+        }
+        .gv-perks li strong {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #212121;
+            text-transform: uppercase;
+            letter-spacing: 0.01em;
+            margin-bottom: 1px;
+        }
+        .gv-perks .gv-perk-icon {
+            flex-shrink: 0;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 2px;
+        }
+
+        .gv-cta {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 320px;
+            padding: 14px 18px;
+            border: none;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #00E676 0%, #00C853 100%);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-weight: 900;
+            font-size: 1.05rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: box-shadow 0.15s ease;
+            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+            box-shadow:
+                0 8px 18px rgba(0, 200, 83, 0.40),
+                inset 0 -5px 0 rgba(0, 0, 0, 0.18),
+                inset 0 3px 0 rgba(255, 255, 255, 0.25);
+            animation: gv-cta-pulse 2s ease-in-out infinite;
+            transform-origin: center center;
+            will-change: transform;
+        }
+        .gv-cta:hover {
+            animation-play-state: paused;
+            box-shadow:
+                0 12px 26px rgba(0, 200, 83, 0.55),
+                inset 0 -5px 0 rgba(0, 0, 0, 0.18),
+                inset 0 3px 0 rgba(255, 255, 255, 0.25);
+        }
+        .gv-cta svg { width: 22px; height: 22px; flex-shrink: 0; }
+
+        /* Pulse simples — cresce e diminui suave */
+        @keyframes gv-cta-pulse {
+            0%, 100% { transform: scale(1); }
+            50%      { transform: scale(1.05); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .gv-cta { animation: none; }
+        }
+
+        /* ============================================================
+           VARIANTES adicionais — usadas nos modais lose / win-real
+           ============================================================ */
+
+        /* Título em pílula azul 3D (lose modals) */
+        .gv-title-pill {
+            position: relative;
+            z-index: 2;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 12px 28px;
+            margin: 6px 0 16px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #1565C0 0%, #0D47A1 100%);
+            color: #FFFFFF;
+            font-family: 'Russo One', 'Poppins', sans-serif;
+            font-size: 1.05rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+            box-shadow:
+                0 6px 16px rgba(13, 71, 161, 0.4),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.2),
+                inset 0 3px 0 rgba(255, 255, 255, 0.18);
+        }
+        .gv-title-pill::before,
+        .gv-title-pill::after {
+            content: "";
+            width: 14px;
+            height: 14px;
+            background:
+                radial-gradient(ellipse 6px 3px at 30% 30%, #66BB6A 100%, transparent 0),
+                radial-gradient(ellipse 6px 3px at 70% 50%, #66BB6A 100%, transparent 0),
+                radial-gradient(ellipse 6px 3px at 30% 70%, #66BB6A 100%, transparent 0);
+        }
+
+        /* Subtítulo lose */
+        .gv-lose-subtitle {
+            margin: 4px 0 14px;
+            font-size: 0.95rem;
+            color: #424242;
+            font-weight: 600;
+            line-height: 1.35;
+            max-width: 360px;
+        }
+        .gv-lose-subtitle strong {
+            display: block;
+            margin-top: 4px;
+            color: #1565C0;
+            font-weight: 800;
+            font-size: 1rem;
+        }
+
+        .gv-lose-hint {
+            margin: 6px 0 18px;
+            font-size: 0.92rem;
+            color: #424242;
+            font-weight: 600;
+            line-height: 1.35;
+            max-width: 320px;
+        }
+        .gv-lose-hint strong {
+            display: block;
+            margin-top: 2px;
+            color: #1565C0;
+            font-weight: 800;
+        }
+
+        /* Bônus exclusivo box (lose modals) */
+        .gv-bonus-box {
+            position: relative;
+            width: 100%;
+            margin: 4px 0 16px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #FFFAEB 0%, #FFF1C2 100%);
+            border: 1.5px solid rgba(232, 168, 23, 0.35);
+        }
+        .gv-bonus-box-title {
+            /* Empilhado em coluna: linha 1 = "★ Bônus Exclusivo ★",
+               linha 2 = "Deposite agora e ganhe" sem estrelas. */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            margin: 0 0 10px;
+            font-family: 'Russo One', 'Poppins', sans-serif;
+            font-size: 0.9rem;
+            color: #1565C0;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        /* Estrelinhas SO no .gv-bonus-title-main (linha "Bônus Exclusivo"),
+           nao na linha de baixo. Antes ficavam no .gv-bonus-box-title
+           (parent), o que jogava as estrelas nos extremos da linha inteira
+           "★ Bonus Exclusivo Deposite agora e ganhe ★". */
+        .gv-bonus-title-main {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .gv-bonus-title-main::before,
+        .gv-bonus-title-main::after {
+            content: "★";
+            color: #1565C0;
+            font-size: 0.9rem;
+        }
+        .gv-bonus-title-sub {
+            /* "Deposite agora e ganhe" — linha separada abaixo, sem estrelas */
+            display: block;
+            font-weight: 800;
+        }
+        .gv-bonus-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .gv-bonus-list li {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-align: left;
+        }
+        .gv-bonus-list .gv-bonus-icon {
+            flex-shrink: 0;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .gv-bonus-list .gv-bonus-text {
+            font-size: 0.78rem;
+            line-height: 1.3;
+            color: #424242;
+        }
+        .gv-bonus-list .gv-bonus-text strong {
+            display: block;
+            font-size: 0.9rem;
+            font-weight: 800;
+            color: #2E7D32;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+
+        /* Linha de 2 botões */
+        .gv-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+            max-width: 320px;
+            margin-bottom: 14px;
+        }
+        /* Variante "Sacar meus ganhos" — laranja/dourado pra destacar sem competir
+           visualmente com o CTA principal verde. Sem animação de pulso pra mesma razão. */
+        .gv-cta--withdraw {
+            background: linear-gradient(180deg, #FFB300 0%, #FF8F00 100%);
+            color: #1a0f00;
+            text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25);
+            box-shadow:
+                0 6px 14px rgba(255, 143, 0, 0.40),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.18),
+                inset 0 3px 0 rgba(255, 255, 255, 0.30);
+            animation: none;
+        }
+        .gv-cta--withdraw:hover {
+            box-shadow:
+                0 10px 22px rgba(255, 143, 0, 0.55),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.18),
+                inset 0 3px 0 rgba(255, 255, 255, 0.30);
+        }
+
+        .gv-cta--secondary {
+            background: linear-gradient(180deg, #2c2f36 0%, #1a1d22 100%);
+            color: #FFFFFF;
+            box-shadow:
+                0 6px 14px rgba(0, 0, 0, 0.35),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.4),
+                inset 0 3px 0 rgba(255, 255, 255, 0.08);
+            animation: none;
+            text-shadow: none;
+        }
+        .gv-cta--secondary:hover {
+            box-shadow:
+                0 10px 22px rgba(0, 0, 0, 0.45),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.4),
+                inset 0 3px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        /* Banner inferior (CTA secundário com bônus) */
+        .gv-bonus-banner {
+            position: relative;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #FFFAEB 0%, #FFF1C2 100%);
+            border: 1.5px solid rgba(232, 168, 23, 0.5);
+            text-align: left;
+            margin-top: 4px;
+        }
+        .gv-bonus-banner .gv-bonus-banner-icon {
+            flex-shrink: 0;
+            width: 44px;
+            height: 44px;
+        }
+        .gv-bonus-banner .gv-bonus-banner-text {
+            flex: 1;
+            font-size: 0.78rem;
+            color: #424242;
+            line-height: 1.3;
+        }
+        .gv-bonus-banner .gv-bonus-banner-text strong {
+            display: block;
+            color: #2E7D32;
+            font-size: 0.85rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+
+        /* Variante retangular da pílula do valor (real win) */
+        .gv-value-pill--rect {
+            border-radius: 18px;
+            padding: 18px 40px;
+            min-width: 220px;
+        }
+        .gv-value-pill--rect #winLoggedValue,
+        .gv-value-pill--rect #cashOutValue,
+        .gv-value-pill--rect .win-amount {
+            font-size: 2.8rem;
+        }
+
+        /* Single perk (trophy "Quer continuar..." do real win) */
+        .gv-single-perk {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 12px 16px;
+            margin: 0 0 18px;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #F1F8E9 0%, #E8F5E9 100%);
+            border: 1.5px solid rgba(46, 125, 50, 0.25);
+            justify-content: center;
+            text-align: center;
+        }
+        .gv-single-perk .gv-single-perk-icon {
+            flex-shrink: 0;
+            width: 44px;
+            height: 44px;
+        }
+        .gv-single-perk .gv-single-perk-text strong {
+            display: block;
+            font-family: 'Russo One', 'Poppins', sans-serif;
+            font-size: 0.9rem;
+            color: #1565C0;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+        .gv-single-perk .gv-single-perk-text span {
+            display: block;
+            font-size: 0.82rem;
+            color: #424242;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        @media (max-width: 480px) {
+            .gv-title { font-size: 1.55rem; }
+            .gv-value-pill { padding: 14px 44px; min-width: 200px; }
+            .gv-value-pill #cashOutValue,
+            .gv-value-pill #winLoggedValue,
+            .gv-value-pill .win-amount { font-size: 2rem; }
+            .gv-card { padding: 18px 16px 22px; border-radius: 22px; }
+            .gv-logo { width: 130px; }
+            .gv-coin { width: 32px; height: 32px; }
+            .gv-coin::before { font-size: 18px; }
+            .gv-coin--tl { left: 4px; top: 110px; }
+            .gv-coin--tr { right: 4px; top: 150px; }
+            .gv-coin--br { right: 4px; bottom: 90px; }
+            .gv-coin--bl { left: 4px; bottom: 50px; }
+            .gv-perks { padding: 10px 12px; }
+            .gv-perks li { font-size: 0.74rem; }
+            .gv-cta { font-size: 0.95rem; padding: 12px 14px; }
+        }
+
+    </style>
+
+    <!-- Proteção DevTools para Jogos -->
+    <script>
+            (function () {
+                'use strict';
+
+                // Verificar bypass para desenvolvimento
+                if (window.location.search.includes('debug=true') ||
+                    window.location.search.includes('dev=true')) {
+                    console.log('🔧 Modo debug detectado - Proteções relaxadas (Subway Game)');
+                    return;
+                }
+
+                console.log('🔒 Proteção DevTools ativa no Subway Game');
+
+                // Aguardar DOM
+                document.addEventListener('DOMContentLoaded', function () {
+                    initGameProtection();
+                });
+
+                if (document.readyState !== 'loading') {
+                    initGameProtection();
+                }
+
+                function initGameProtection() {
+                    // F12 e atalhos DevTools
+                    document.addEventListener('keydown', function (e) {
+                        // F12
+                        if (e.keyCode === 123) {
+                            e.preventDefault();
+                            showGameNotification('F12 desabilitado durante o jogo');
+                            return false;
+                        }
+
+                        // Ctrl+Shift+I (DevTools)
+                        if (e.ctrlKey && e.shiftKey && e.keyCode === 73) {
+                            e.preventDefault();
+                            showGameNotification('DevTools desabilitado durante o jogo');
+                            return false;
+                        }
+
+                        // Ctrl+Shift+C (Inspect)
+                        if (e.ctrlKey && e.shiftKey && e.keyCode === 67) {
+                            e.preventDefault();
+                            showGameNotification('Inspeção desabilitada durante o jogo');
+                            return false;
+                        }
+
+                        // Ctrl+U (View source)
+                        if (e.ctrlKey && e.keyCode === 85) {
+                            e.preventDefault();
+                            showGameNotification('Código-fonte protegido');
+                            return false;
+                        }
+                    }, { passive: false });
+
+                    // Menu de contexto
+                    document.addEventListener('contextmenu', function (e) {
+                        e.preventDefault();
+                        showGameNotification('Menu de contexto desabilitado');
+                        return false;
+                    }, { passive: false });
+
+                    // Proteção contra seleção
+                    document.addEventListener('selectstart', function (e) {
+                        e.preventDefault();
+                        return false;
+                    }, { passive: false });
+
+                    // Proteção contra drag
+                    document.addEventListener('dragstart', function (e) {
+                        e.preventDefault();
+                        return false;
+                    }, { passive: false });
+
+                    console.log('✅ Proteção do Subway Game inicializada');
+                }
+
+                // Notificação específica para jogos
+                function showGameNotification(message) {
+                    const notification = document.createElement('div');
+                    notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: rgba(59, 130, 246, 0.9);
+                color: white;
+                padding: 12px 16px;
+                border-radius: 8px;
+                font-family: Arial, sans-serif;
+                font-size: 14px;
+                font-weight: bold;
+                z-index: 999999;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                border: 2px solid #2563eb;
+                opacity: 0;
+                transition: opacity 0.3s ease;
+                max-width: 250px;
+                text-align: center;
+            `;
+                    notification.innerHTML = '🏃‍♂️ ' + message;
+
+                    document.body.appendChild(notification);
+
+                    // Fade in
+                    requestAnimationFrame(() => {
+                        notification.style.opacity = '1';
+                    });
+
+                    // Remove after 3 seconds
+                    setTimeout(() => {
+                        notification.style.opacity = '0';
+                        setTimeout(() => {
+                            if (notification.parentNode) {
+                                notification.parentNode.removeChild(notification);
+                            }
+                        }, 300);
+                    }, 3000);
+                }
+
+            })();
+    </script>
+    <script 
+        src="https://cdn.jsdelivr.net/gh/xTracky/static/utm-handler.js"
+        data-token="1dd812b0-256a-4ea2-8cba-a1db32357225"
+        data-click-id-param="click_id">
+    </script>
+
+</head>
+
+<body>
+
+    <!--
+        REMOVIDO: <button id="sair">Retirar 🤑</button>
+        Esse botao migrou pro game.html (dentro do iframe). O bundle Phaser
+        controla a visibilidade dele (mostra quando jogador atinge a meta,
+        esconde no gameover) via document.querySelector('button#sair') que
+        precisa rodar no MESMO documento que o bundle (iframe). Antes ficava
+        invisivel pro usuario porque parent e iframe sao documentos diferentes.
+
+        O onclick do botao no iframe aponta pro window.parent.showDirectWinModal
+        que executa o win flow (modal + POST /api/games/subway/win).
+    -->
+
+    <script>
+        // Stub do showCashOutModal (botao "Retirar" no canto da tela).
+        // Funcao original nao existe nessa versao do jogo — definir aqui evita
+        // ReferenceError no onclick. Se um dia quiser implementar saida do jogo
+        // pelo botao, aqui e o lugar.
+        if (typeof window.showCashOutModal !== 'function') {
+            window.showCashOutModal = function() {
+                console.log('[stub] showCashOutModal chamado — sem implementacao');
+                // Ideal: redirecionar pra home com modal de cashout.
+                // Por enquanto, nao faz nada pra nao alterar fluxo.
+            };
+        }
+        window.NOSW = true;
+        window.GAME_CONFIG = {
+            leaderboard: 'mockup',
+            bundlesPath: 'bundles',
+            manifestBasePath: '',
+            baseUrl: '',
+            assetsPath: '',
+            pokiSdkDebug: false,
+            useWebWorkers: false
+        }
+
+        localStorage.removeItem("CharacterSettings")
+
+        // Encerrar aposta via botao "Retirar" — modal imediato, API em background.
+        async function showDirectWinModal() {
+            // PRIORIDADE: winGame(acumulado) do bundle Phaser tem o valor REAL coletado.
+            // showDirectWinModal precisa ler do DOM (.coins/.meta) que pode estar atrasado.
+            // Então damos 120ms pro bundle disparar primeiro — se winGame rodar antes,
+            // __winFlowLock fica true e a gente retorna sem fazer nada.
+            await new Promise(r => setTimeout(r, 120));
+
+            if (window.__winFlowLock) {
+                console.warn('[showDirectWinModal] winGame já executou — ignorando para preservar valor real');
+                return;
+            }
+            window.__winFlowLock = true;
+            console.log('[showDirectWinModal] winGame não disparou em 120ms, executando fallback');
+
+            pauseGame();
+
+            // FONTE DO VALOR — ordem de prioridade:
+            //   1. __GAME_FRAME__.contentWindow.acumulado → valor REAL coletado
+            //      durante a partida. Bundle Phaser seta no `window` DO IFRAME
+            //      (não do parent), então precisa do contentWindow pra acessar.
+            //   2. #moneyOverlay (parent) → overlay R$ que reflete acumulado
+            //      do iframe via polling 150ms — fallback se contentWindow inacessível.
+            //   3. .coins (iframe) → texto do HUD do canvas (ex: "78,00").
+            //   4. .meta (fallback) → ATENÇÃO: é o OBJETIVO, não o ganho. Só usar
+            //      se nada mais funcionar.
+            //
+            // BUG ANTERIOR: lia window.acumulado direto no parent → undefined →
+            // caía no .meta → mostrava o OBJETIVO (ex: R$45) em vez do ganho real (R$69).
+            let valor = 0;
+
+            // Fonte 1: acumulado dentro do iframe (fonte oficial do bundle Phaser)
+            try {
+                const frame = window.__GAME_FRAME__;
+                const iframeWin = frame && frame.contentWindow;
+                if (iframeWin && typeof iframeWin.acumulado === 'number'
+                    && isFinite(iframeWin.acumulado) && iframeWin.acumulado > 0) {
+                    valor = iframeWin.acumulado;
+                }
+            } catch (_) { /* same-origin garantido, mas defensivo */ }
+
+            // Fonte 2: overlay #moneyOverlay (no parent) que reflete o acumulado do iframe
+            if (!(valor > 0)) {
+                const overlayEl = document.getElementById('moneyOverlay');
+                if (overlayEl && overlayEl.textContent) {
+                    // textContent vem tipo "R$ 78,00" ou "78,00" — limpa e parseia
+                    const cleaned = String(overlayEl.textContent).replace(/[^\d,.-]/g, '').replace(',', '.');
+                    const parsed = parseFloat(cleaned);
+                    if (isFinite(parsed) && parsed > 0) valor = parsed;
+                }
+            }
+
+            // Fonte 3: contador de moedas no HUD do iframe
+            if (!(valor > 0)) {
+                let coinsEl = null;
+                try {
+                    const frame = window.__GAME_FRAME__;
+                    if (frame && frame.contentDocument) {
+                        coinsEl = frame.contentDocument.querySelector('.coins');
+                    }
+                } catch (_) { /* defensivo */ }
+                if (coinsEl && coinsEl.textContent) {
+                    const parsed = parseFloat(String(coinsEl.textContent).replace(',', '.'));
+                    if (isFinite(parsed) && parsed > 0) valor = parsed;
+                }
+            }
+
+            // Fonte 4 (último recurso): valor da meta. Não deveria acontecer
+            // — só ativa se TUDO acima falhou.
+            if (!(valor > 0)) {
+                let metaElement = null;
+                try {
+                    const frame = window.__GAME_FRAME__;
+                    if (frame && frame.contentDocument) {
+                        metaElement = frame.contentDocument.querySelector('.meta');
+                    }
+                } catch (_) { /* defensivo */ }
+                if (!metaElement) metaElement = document.querySelector('.meta');
+                if (metaElement && metaElement.textContent) {
+                    const parsed = parseFloat(String(metaElement.textContent).replace(',', '.'));
+                    if (isFinite(parsed) && parsed > 0) valor = parsed;
+                }
+                if (!(valor > 0)) valor = bet || 0;
+            }
+
+            // Sem cap aqui — meta_multiplier é só pra UI do botão "Retirar",
+            // não é teto de ganho. Cap anti-fraude fica no backend (MAX_WIN_MULTIPLIER).
+            console.log('[showDirectWinModal] valor final que será enviado:', valor);
+
+            if (window.gameSessionControl) window.gameSessionControl.gameFinished();
+
+            const formData = new FormData();
+            formData.append('ganho', valor);
+            formData.append('bet', bet);
+            const result = await sendGameOutcomeAsync('/api/games/subway/win', formData, 'games/subway/win:direct');
+            if (!result || result.success === false || (result.duplicate && result.status && result.status !== 'win')) {
+                showErrorScreen({
+                    title: gt('err_confirm_win_title'),
+                    message: (result && result.message) || gt('err_confirm_win_msg'),
+                    primaryLabel: gt('btn_back'),
+                    onPrimary: () => { window.location.href = '/'; }
+                });
+                return;
+            }
+            const officialValue = result.ganho != null ? result.ganho : 0;
+            showWinModal(officialValue);
+        }
+    </script>
+    <div id="message">
+        <h1 data-i18n="loading">Carregando</h1>
+        <h1 class="dot one">.</h1>
+        <h1 class="dot two">.</h1>
+        <h1 class="dot three">.</h1>
+    </div>
+    <script src="/play/subway/js/loading.js"></script>
+
+    <!--
+        REMOVIDO: <div class="container-fill-meta">...<span class="meta"></span>...
+        Esse card migrou pro game.html (dentro do iframe). O bundle Phaser
+        manipula `.meta` via document.getElementsByClassName, entao precisa
+        estar no MESMO documento que o bundle. Em modelo iframe, isso e o
+        document do iframe — nao o do parent.
+    -->
+
+
+    <!-- Modal de Vitória — Redesign GV -->
+    <div id="winModal" class="modal win-modal gv-active">
+        <div class="gv-card">
+            <span class="gv-coin gv-coin--tl"></span>
+            <span class="gv-coin gv-coin--tr"></span>
+            <span class="gv-coin gv-coin--br"></span>
+            <span class="gv-coin gv-coin--bl"></span>
+
+            <div class="gv-content">
+                <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+
+                <h1 class="gv-title" data-i18n="win_title">Você ganhou</h1>
+
+                <div class="gv-value-pill gv-value-pill--rect">
+                    <svg class="gv-sparkle gv-sparkle--l" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.4 7.2L22 9.6l-7.6 2.4L12 24l-2.4-12L2 9.6l7.6-2.4L12 0z"/></svg>
+                    <span class="win-amount">R$ 0,00</span>
+                    <svg class="gv-sparkle gv-sparkle--r" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.4 7.2L22 9.6l-7.6 2.4L12 24l-2.4-12L2 9.6l7.6-2.4L12 0z"/></svg>
+                </div>
+
+                <p class="gv-praise" data-i18n-html="win_praise">
+                    <span class="gv-diamond">✦</span>Parabéns! Suas habilidades<span class="gv-diamond">✦</span><br>
+                    são incríveis.
+                </p>
+                <p class="gv-subtitle" data-i18n="win_subtitle">
+                    Você se destacou nessa partida com maestria!
+                </p>
+
+                <div class="gv-single-perk">
+                    <span class="gv-single-perk-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="#FFC107" stroke="#B8860B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                    </span>
+                    <div class="gv-single-perk-text">
+                        <strong data-i18n="win_perk_strong">Quer continuar</strong>
+                        <span data-i18n="win_perk_rest">sua sequência de vitórias?</span>
+                    </div>
+                </div>
+
+                <button class="gv-cta" onclick="closeWinModal()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    <span data-i18n="win_play_again">Jogar Novamente</span>
+                </button>
+
+                <!-- Botão Sacar — só aparece via JS quando ganho > 0 (showWinModal). -->
+                <button id="winWithdrawBtn" class="gv-cta gv-cta--withdraw" onclick="closeWinModalAndWithdraw()" style="display:none;margin-top:10px;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2v20"/>
+                        <path d="m17 5-5-3-5 3"/>
+                        <path d="M3 12h18"/>
+                        <path d="M3 12c0 5 4 9 9 9s9-4 9-9"/>
+                    </svg>
+                    <span data-i18n="win_withdraw">Sacar meus ganhos</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Perda — Redesign GV -->
+    <div id="loseModal" class="modal lose-modal gv-active">
+        <div class="gv-card">
+            <span class="gv-coin gv-coin--tl"></span>
+            <span class="gv-coin gv-coin--tr"></span>
+            <span class="gv-coin gv-coin--br"></span>
+            <span class="gv-coin gv-coin--bl"></span>
+
+            <div class="gv-content">
+                <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+
+                <div class="gv-title-pill" data-i18n="lose_title">Você estava quase lá!</div>
+
+                <p class="gv-lose-subtitle" data-i18n-html="lose_subtitle">
+                    Faltou pouco para bater sua meta. Jogadores que tentam de novo têm
+                    <strong>3x MAIS CHANCE DE LUCRAR!</strong>
+                </p>
+
+                <p class="gv-lose-hint" data-i18n-html="lose_hint">
+                    Sua próxima corrida pode ser a que muda tudo.
+                    <strong>Vai deixar passar?</strong>
+                </p>
+
+                <div class="gv-bonus-box">
+                    <div class="gv-bonus-box-title">
+                        <span class="gv-bonus-title-main" data-i18n="lose_bonus_title">Bônus Exclusivo</span>
+                        <span class="gv-bonus-title-sub" data-i18n="lose_bonus_sub">Deposite agora e ganhe</span>
+                    </div>
+                    
+                    <ul class="gv-bonus-list">
+                        <li>
+                            <span class="gv-bonus-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#8D6E63" stroke="#5D4037" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="20" height="6" rx="2"/><line x1="6" y1="9" x2="6" y2="15"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="18" y1="9" x2="18" y2="15"/></svg>
+                            </span>
+                            <div class="gv-bonus-text" data-i18n-html="lose_perk1">
+                                <strong>+ 3 Pranchas</strong>
+                                para impulsionar sua próxima jogada!
+                            </div>
+                        </li>
+                        <li>
+                            <span class="gv-bonus-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#EF5350" stroke="#C62828" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.29 1.51 4.04 3 5.5l7 7Z"/></svg>
+                            </span>
+                            <div class="gv-bonus-text" data-i18n-html="lose_perk2">
+                                <strong>+ 2 Vidas Extras</strong>
+                                para você ir ainda mais longe!
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="gv-actions">
+                    <button class="gv-cta gv-cta--secondary" onclick="closeLoseModal()">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                        <span data-i18n="lose_back">Voltar ao Início</span>
+                    </button>
+                    <button class="gv-cta" onclick="closeLoseModal()">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                        <span data-i18n="lose_deposit">Depositar Novamente</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Encerrar Aposta - Novo Design -->
+    <div id="endBetModal" class="modal end-bet-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <img src="/assets/platform/logo.png" alt="Logo" class="logo-image"
+                    style="width: 160px; height: auto; margin-bottom: 10px;">
+                <h2 data-i18n="endbet_title">Encerrar Aposta</h2>
+            </div>
+
+            <p class="description" data-i18n="endbet_desc">Tem certeza que deseja encerrar esta aposta? Você estava indo tão bem!</p>
+
+            <div class="button-container">
+                <button class="confirm-btn" onclick="confirmEndBet()" data-i18n="endbet_confirm">Sim, Encerrar</button>
+                <button class="cancel-btn" onclick="closeEndBetModal()" data-i18n="endbet_cancel">Continuar Jogando</button>
+            </div>
+        </div>
+    </div>
+</body>
