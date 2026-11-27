@@ -437,9 +437,9 @@
           <button class="ns-modal-close" onclick="window.closeNsModal()">&times;</button>
           <div style="text-align:center; margin-bottom:16px;">
             <img src="/assets/platform/logo.png" style="max-height:50px; margin:0 auto 8px;">
-            <h2 style="font-size:22px; font-weight:800; color:#fff; margin:0;">Criar Conta Grátis</h2>
+            <h2 style="font-size:22px; font-weight:800; color:#fff; margin:0;">Criar Conta do Jogo</h2>
             <div style="display:inline-block; background:rgba(0,232,122,0.15); border:1px solid #00e87a; color:#00e87a; font-size:11px; font-weight:800; padding:3px 10px; border-radius:20px; margin-top:6px;">
-              🎁 +100% DE BÔNUS NO 1º DEPÓSITO
+              🎁 GANHE R$ 50,00 DE BÔNUS AO CADASTRAR
             </div>
           </div>
           <div id="ns-reg-error-msg" style="display:none; color:#ef4444; background:rgba(239,68,68,0.1); border:1px solid #ef4444; border-radius:8px; padding:10px; font-size:12px; font-weight:700; text-align:center; margin-bottom:14px;"></div>
@@ -892,6 +892,10 @@
     if (res.success) {
       window.closeNsModal();
       alert(`🎉 Conta registrada com sucesso no Banco de Dados!\n\nBem-vindo(a), ${res.user.name.split(' ')[0]}!\nVocê recebeu R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')} de saldo bônus para começar a lucrar!`);
+      // Abre o modal de início de partida com o saldo bônus disponível
+      if (typeof window.openBetModal === 'function') {
+        window.openBetModal();
+      }
     } else {
       if (errEl) {
         errEl.textContent = res.error || 'Erro ao realizar cadastro.';
@@ -908,14 +912,20 @@
     alert('Você saiu da sua conta.');
   };
 
+  // Manipulador do botão "JOGAR AGORA" -> Direciona diretamente para a criação de conta
+  window.handlePlayNowClick = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    window.openRegisterModal(e);
+  };
+
   // --- 8. Vinculação de Botões Globais ---
   function bindActionButtons() {
-    // Todos os botões "JOGAR AGORA" abrem o modal de aposta
-    const playBtns = document.querySelectorAll('.hp-showcase-btn--play, a[href*="jogar"], .hp-badge');
+    // Todos os botões "JOGAR AGORA" direcionam para a criação da conta
+    const playBtns = document.querySelectorAll('.hp-showcase-btn--play, .promo-button, a[href*="jogar"], .hp-badge');
     playBtns.forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
-        window.openBetModal();
+        window.openRegisterModal(e);
       });
     });
 
