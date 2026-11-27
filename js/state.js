@@ -1,7 +1,7 @@
 /**
  * Net Subway - State Manager & Business Logic
  * Gerencia Usuários, Autenticação, Saldo, Apostas, Depósitos PIX e Saques
- * Conectado ao Banco de Dados SQLite nativo no Backend Node.js
+ * Conectado ao Banco de Dados Cloud (Supabase PostgreSQL) e SQLite Local (Node.js)
  */
 (function(window) {
   'use strict';
@@ -31,13 +31,10 @@
     }
 
     init() {
-      // Sincroniza usuário e transações com o backend SQLite se logado
       const token = this.getToken();
       if (token) {
         this.syncWithBackend().catch(() => {});
       } else {
-        // Se ainda não existir usuário no localStorage, inicializa como null
-        // para incentivar o visitante a criar sua conta com dados reais
         const cached = this.getUser();
         if (cached) {
           this.emit('user-changed', cached);
@@ -79,11 +76,26 @@
       return !!this.getUser();
     }
 
-    // --- Sincronização com o Banco de Dados (SQLite) ---
+    // --- Sincronização com o Banco de Dados (Cloud ou SQLite) ---
     async syncWithBackend() {
       const token = this.getToken();
       if (!token) return null;
 
+      // 1. Tentar sincronizar via Supabase se configurado
+      const cloud = window.NetSubwayCloudDB;
+      const u = this.getUser();
+      if (cloud && cloud.isConfigured() && u && u.id) {
+        try {
+          const cloudTxs = await cloud.getUserTransactions(u.id);
+          if (Array.isArray(cloudTxs) && cloudTxs.length > 0) {
+            localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(cloudTxs));
+            this.emit('transactions-changed', cloudTxs);
+          }
+          return u;
+        } catch (_) {}
+      }
+
+      // 2. Tentar sincronizar via backend local SQLite se ativo
       try {
         const res = await fetch('/api/auth/me', {
           headers: { 'Authorization': `Bearer ${token}` }
@@ -92,17 +104,14 @@
           const data = await res.json();
           if (data.success && data.user) {
             this.setUser(data.user, token);
-            // Sincronizar transações
             await this.syncTransactions();
             return data.user;
           }
         } else if (res.status === 401) {
-          // Token expirado ou inválido
           this.setUser(null);
         }
       } catch (e) {
-        // Offline ou erro de rede — mantém dados locais
-        console.warn('[NetSubwayState] Sincronização offline, operando com dados em cache local.');
+        console.warn('[NetSubwayState] Operando com dados em cache local.');
       }
       return this.getUser();
     }
@@ -127,6 +136,20 @@
 
     // --- Autenticação (Cadastro e Login) ---
     async register(name, email, cpf, phone, password) {
+      const cloud = window.NetSubwayCloudDB;
+
+      // 1. Prioridade: Se o Supabase estiver configurado, salvar direto no banco de dados na nuvem!
+      if (cloud && cloud.isConfigured()) {
+        const cloudRes = await cloud.registerUser({ name, email, cpf, phone, password });
+        if (cloudRes.success) {
+          this.setUser(cloudRes.user, cloudRes.user.token);
+          return { success: true, user: cloudRes.user, token: cloudRes.user.token, message: 'Usuário cadastrado com sucesso no Supabase!' };
+        } else {
+          return { success: false, error: cloudRes.error };
+        }
+      }
+
+      // 2. Se não estiver no Supabase, tentar o backend local SQLite
       try {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
@@ -143,8 +166,8 @@
           return { success: false, error: data.error || 'Erro ao cadastrar usuário.' };
         }
       } catch (err) {
-        // Fallback offline para demonstração
-        console.warn('[NetSubwayState] Falha de conexão com servidor, fallback local.', err);
+        // 3. Fallback seguro local para demonstração offline
+        console.warn('[NetSubwayState] Falha de conexão com servidor backend, usando fallback local.', err);
         const fallbackUser = {
           id: 'usr_' + Date.now().toString(36),
           name: name || 'Novo Jogador',
@@ -161,7 +184,7 @@
           type: 'bonus',
           title: 'Bônus de Cadastro (+100%)',
           amount: DEFAULT_SETTINGS.welcomeBonus,
-          status: 'completed',
+          status: 'concluido',
           details: 'Bônus creditado para sua primeira corrida'
         });
         return { success: true, user: fallbackUser, offline: true };
@@ -169,6 +192,21 @@
     }
 
     async login(identifier, password) {
+      const cloud = window.NetSubwayCloudDB;
+
+      // 1. Prioridade: Se o Supabase estiver configurado, autenticar no banco de dados na nuvem!
+      if (cloud && cloud.isConfigured()) {
+        const cloudRes = await cloud.loginUser(identifier, password);
+        if (cloudRes.success) {
+          this.setUser(cloudRes.user, cloudRes.user.token);
+          this.syncWithBackend().catch(() => {});
+          return { success: true, user: cloudRes.user, token: cloudRes.user.token };
+        } else {
+          return { success: false, error: cloudRes.error };
+        }
+      }
+
+      // 2. Se não estiver no Supabase, tentar o backend local SQLite
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -228,6 +266,13 @@
 
       u.balance = Math.max(0, parseFloat((u.balance + deltaAmount).toFixed(2)));
       this.setUser(u, this.getToken());
+
+      // Atualizar no banco Supabase se configurado
+      const cloud = window.NetSubwayCloudDB;
+      if (cloud && cloud.isConfigured() && u.id) {
+        cloud.updateUserBalance(u.id, u.balance).catch(() => {});
+      }
+
       return u.balance;
     }
 
@@ -252,6 +297,21 @@
       if (list.length > 50) list.pop();
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(list));
       this.emit('transactions-changed', list);
+
+      // Gravar no Supabase se configurado
+      const cloud = window.NetSubwayCloudDB;
+      const u = this.getUser();
+      if (cloud && cloud.isConfigured() && u && u.id) {
+        cloud.addTransaction({
+          userId: u.id,
+          userUuid: u.uuid,
+          type: tx.type || 'wallet',
+          amount: tx.amount || 0,
+          status: tx.status || 'concluido',
+          details: tx.title ? (tx.title + (tx.details ? ' - ' + tx.details : '')) : (tx.details || '')
+        }).catch(() => {});
+      }
+
       return newTx;
     }
 
@@ -279,32 +339,7 @@
       const amt = parseFloat(amount);
       const token = this.getToken();
 
-      if (token) {
-        try {
-          const res = await fetch('/api/wallet/deposit', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({ amount: amt })
-          });
-          const data = await res.json();
-          if (res.ok && data.success) {
-            const u = this.getUser();
-            if (u) {
-              u.balance = data.balance;
-              this.setUser(u, token);
-            }
-            await this.syncTransactions();
-            return { success: true, newBalance: data.balance };
-          }
-        } catch (e) {
-          console.warn('[NetSubwayState] Erro ao sincronizar depósito com servidor, aplicando localmente.', e);
-        }
-      }
-
-      // Fallback local
+      // Atualiza local e Supabase
       this.updateBalance(amt);
       this.addTransaction({
         type: 'deposit',
@@ -313,6 +348,20 @@
         status: 'concluido',
         details: 'Pagamento instantâneo via PIX'
       });
+
+      // Se servidor local responder, sincroniza
+      if (token) {
+        try {
+          await fetch('/api/wallet/deposit', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ amount: amt })
+          });
+        } catch (_) {}
+      }
 
       return { success: true, newBalance: this.getBalance() };
     }
@@ -329,45 +378,6 @@
         return { success: false, error: `Saldo insuficiente. Seu saldo atual é R$ ${curBal.toFixed(2).replace('.', ',')}` };
       }
 
-      const token = this.getToken();
-      if (token) {
-        try {
-          const res = await fetch('/api/wallet/withdraw', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              amount: amt,
-              pix_key: pixKey,
-              key_type: keyType
-            })
-          });
-          const data = await res.json();
-          if (res.ok && data.success) {
-            const u = this.getUser();
-            if (u) {
-              u.balance = data.balance;
-              this.setUser(u, token);
-            }
-            await this.syncTransactions();
-            return {
-              success: true,
-              amount: amt,
-              pixKey,
-              protocol: data.protocol || ('TED-' + Date.now().toString().slice(-8)),
-              newBalance: data.balance
-            };
-          } else {
-            return { success: false, error: data.error || 'Erro ao processar saque.' };
-          }
-        } catch (e) {
-          console.warn('[NetSubwayState] Erro de rede no saque, aplicando débito local.', e);
-        }
-      }
-
-      // Fallback local
       this.updateBalance(-amt);
       const tx = this.addTransaction({
         type: 'withdraw',
@@ -376,6 +386,20 @@
         status: 'concluido',
         details: `Chave PIX (${keyType}): ${pixKey}`
       });
+
+      const token = this.getToken();
+      if (token) {
+        try {
+          await fetch('/api/wallet/withdraw', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ amount: amt, pix_key: pixKey, key_type: keyType })
+          });
+        } catch (_) {}
+      }
 
       return {
         success: true,
@@ -407,28 +431,20 @@
         timestamp: Date.now()
       };
 
+      this.updateBalance(-bet);
+
       const token = this.getToken();
       if (token) {
         try {
-          const res = await fetch('/api/games/subway/bet', {
+          fetch('/api/games/subway/bet', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${token}`
             },
             body: JSON.stringify({ amount: bet, bet: bet })
-          });
-          const data = await res.json();
-          if (res.ok && data.success) {
-            const u = this.getUser();
-            if (u) {
-              u.balance = data.new_balance;
-              this.setUser(u, token);
-            }
-          }
-        } catch (e) {}
-      } else {
-        this.updateBalance(-bet);
+          }).catch(() => {});
+        } catch (_) {}
       }
 
       localStorage.setItem(STORAGE_KEYS.ACTIVE_BET, JSON.stringify(matchData));
@@ -447,31 +463,10 @@
 
     async finishMatchWin(winnings) {
       const win = parseFloat(winnings) || 0;
-      const token = this.getToken();
+      const u = this.getUser();
 
       if (win > 0) {
-        if (token) {
-          try {
-            const res = await fetch('/api/games/subway/win', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-              },
-              body: JSON.stringify({ amount: win, ganho: win })
-            });
-            const data = await res.json();
-            if (res.ok && data.success) {
-              const u = this.getUser();
-              if (u) {
-                u.balance = data.new_balance;
-                this.setUser(u, token);
-              }
-            }
-          } catch (e) {}
-        } else {
-          this.updateBalance(win);
-        }
+        this.updateBalance(win);
 
         this.addTransaction({
           type: 'win',
@@ -480,6 +475,34 @@
           status: 'concluido',
           details: 'Meta batida e saldo resgatado!'
         });
+
+        // Registrar partida no Supabase
+        const cloud = window.NetSubwayCloudDB;
+        if (cloud && cloud.isConfigured() && u && u.id) {
+          const activeMatch = this.getActiveMatch();
+          cloud.recordMatch({
+            userId: u.id,
+            userUuid: u.uuid,
+            betAmount: activeMatch ? activeMatch.bet : 30,
+            targetMeta: activeMatch ? activeMatch.meta : (win * 1.5),
+            finalResult: 'win',
+            prizeAmount: win
+          }).catch(() => {});
+        }
+
+        const token = this.getToken();
+        if (token) {
+          try {
+            fetch('/api/games/subway/win', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({ amount: win, ganho: win })
+            }).catch(() => {});
+          } catch (_) {}
+        }
       }
 
       localStorage.removeItem(STORAGE_KEYS.ACTIVE_BET);
@@ -487,13 +510,29 @@
     }
 
     finishMatchLoss(lostAmount) {
+      const u = this.getUser();
+      const activeMatch = this.getActiveMatch();
+
       this.addTransaction({
         type: 'loss',
         title: '💥 Partida Encerrada (Colisão)',
-        amount: lostAmount || 0,
+        amount: lostAmount || (activeMatch ? activeMatch.bet : 0),
         status: 'concluido',
         details: 'Obstáculo atingido antes do resgate'
       });
+
+      const cloud = window.NetSubwayCloudDB;
+      if (cloud && cloud.isConfigured() && u && u.id) {
+        cloud.recordMatch({
+          userId: u.id,
+          userUuid: u.uuid,
+          betAmount: activeMatch ? activeMatch.bet : 30,
+          targetMeta: activeMatch ? activeMatch.meta : 45,
+          finalResult: 'loss',
+          prizeAmount: 0
+        }).catch(() => {});
+      }
+
       localStorage.removeItem(STORAGE_KEYS.ACTIVE_BET);
       return { success: true, newBalance: this.getBalance() };
     }

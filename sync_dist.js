@@ -26,7 +26,7 @@ function copyRecursiveSync(srcDir, destDir, filterFn) {
 }
 
 console.log('Copying root files...');
-const rootFiles = ['index.html', 'favicon.ico', '_redirects', '_headers'];
+const rootFiles = ['index.html', 'favicon.ico', '_redirects', '_headers', 'supabase_schema.sql'];
 for (const f of rootFiles) {
     const srcFile = path.join(src, f);
     if (fs.existsSync(srcFile)) {

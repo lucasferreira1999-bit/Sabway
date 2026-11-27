@@ -27,6 +27,7 @@ const MIME_TYPES = {
   '.wav': 'audio/wav',
   '.gb': 'application/octet-stream',
   '.bin': 'application/octet-stream',
+  '.sql': 'text/plain; charset=utf-8',
   '.webmanifest': 'application/manifest+json'
 };
 
