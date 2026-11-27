@@ -4,3 +4,10 @@ node_modules/
 Thumbs.db
 data/*.sqlite-wal
 data/*.sqlite-shm
+chrome-profile/
+chrome-profile-*/
+*.png
+find_manifest.js
+test_chrome.js
+asset_strings.json
+all_assets_in_index.json

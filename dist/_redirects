@@ -1,0 +1,14 @@
+/api/platform-asset/site_logo  /assets/platform/logo.png  200
+/api/platform-asset/favicon    /favicon.ico  200
+/api/banners/6/image*          /assets/banners/banner_6.webp  200
+/api/banners/7/image*          /assets/banners/banner_7.webp  200
+/api/banners/5/image*          /assets/banners/banner_5.webp  200
+/api/game-lang/subway*         /api/game-lang-subway.json  200
+/api/config/subway/demo*       /api/config-subway-demo.json  200
+/api/games*                    /api/games.json  200
+/api/banners*                  /api/banners.json  200
+/api/roulette/active*          /api/roulette-active.json  200
+/jogar                         /presell/subway/index.html  302
+/games/*                       /presell/subway/index.html  302
+/test/*                        /presell/subway/index.html  302
+/play/subway/*                 /presell/subway/:splat  200

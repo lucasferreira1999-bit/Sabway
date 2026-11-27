@@ -1,0 +1,2671 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <script src="/js/state.js"></script>
+    <!-- Fontes premium para o modal de vitória GV -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Poppins:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <!-- i18n helpers (window.gmoney / window.gsymbol) — moeda do clone. Same-origin: serve de /play e /presell.
+         ?v=2: fura o cache immutable de 1 ano do navegador (bumpar junto com os outros). -->
+    <script src="/play/subway/game-i18n.js?v=3"></script>
+    <!-- IDIOMA/TEXTOS do jogo Phaser vêm do SERVIDOR: /api/game-lang/subway
+         monta o dicionário em TEMPO REAL (idioma do clone lido do BANCO +
+         textos editados no painel), com ETag+no-cache. Mesmo fix do /play.
+         FALLBACK: rota falhou → arquivo estático original (nunca pior que antes). -->
+    <script>
+    (function () {
+      try {
+        var LANG_API = '/api/game-lang/subway?src=presell';
+        // FAIL-OPEN: a rota só é usada DEPOIS de provar que devolve JSON
+        // (probe abaixo). Rota ausente/quebrada — inclusive o catch-all do
+        // Laravel devolvendo HTML com 200 — deixa o jogo nos estáticos, como
+        // sempre foi. O jogo NUNCA quebra por causa da rota.
+        var API_OK = false;
+        try {
+          if (window.fetch) {
+            window.fetch(LANG_API).then(function (r) {
+              var ct = (r && r.headers && r.headers.get && (r.headers.get('content-type') || '')) || '';
+              if (!r || !r.ok || ct.indexOf('json') === -1) return;
+              return r.text().then(function (t) {
+                if (t && t.charAt(0) === '{') API_OK = true;
+              });
+            }).catch(function () {});
+          }
+        } catch (e) {}
+        var isLangUrl = function (u) {
+          return typeof u === 'string'
+            && (u.indexOf('lang-pt-br.json') !== -1 || u.indexOf('lang-en.json') !== -1);
+        };
+        if (window.fetch) {
+          var of = window.fetch;
+          window.fetch = function (input, init) {
+            var orig = input, swapped = false;
+            try {
+              if (API_OK) {
+                if (typeof input === 'string' && isLangUrl(input)) { input = LANG_API; swapped = true; }
+                else if (input && input.url && isLangUrl(input.url)) { input = new Request(LANG_API, input); swapped = true; }
+              }
+            } catch (e) {}
+            var p = of.call(this, input, init);
+            if (!swapped) return p;
+            // Cinto extra: resposta não-JSON/erro → estático original.
+            return p.then(function (res) {
+              var ct = (res && res.headers && res.headers.get && (res.headers.get('content-type') || '')) || '';
+              return (res && res.ok && ct.indexOf('json') !== -1) ? res : of.call(window, orig, init);
+            }).catch(function () {
+              return of.call(window, orig, init);
+            });
+          };
+        }
+        var oo = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (m, u) {
+          try { if (API_OK && isLangUrl(u)) u = LANG_API; } catch (e) {}
+          return oo.apply(this, [m, u].concat([].slice.call(arguments, 2)));
+        };
+      } catch (e) {}
+    })();
+    </script>
+    <!-- PROTEÇÃO CONTRA DEVTOOLS MELHORADA - SUBWAY PRESELL -->
+    <script>
+    // Verificar se o modo debug está ativo
+    const urlParams = new URLSearchParams(window.location.search);
+    const isDebugMode = urlParams.get('debug') === 'true' || urlParams.get('dev') === 'true';
+    
+    if (!isDebugMode) {
+        // Proteção contra DevTools - Versão Melhorada
+        (function() {
+            'use strict';
+            
+            // Prevenir execução múltipla
+            if (window.gameDevtoolsProtection) {
+                return;
+            }
+            window.gameDevtoolsProtection = true;
+            
+            // Variáveis de controle
+            let devtoolsDetected = false;
+            let notificationTimeout = null;
+            let devtoolsCheckInterval = null;
+            
+            // Configuração para Subway Presell
+            const gameConfig = {
+                color: 'linear-gradient(135deg, #ff6b35, #f7931e)',
+                emoji: '🚇',
+                name: 'Subway Presell'
+            };
+            
+            // Função para mostrar notificação única
+            function showNotification(message, type = 'warning') {
+                // Limpar timeout anterior se existir
+                if (notificationTimeout) {
+                    clearTimeout(notificationTimeout);
+                }
+                
+                // Remover notificação anterior se existir
+                const existingNotification = document.querySelector('.devtools-notification');
+                if (existingNotification) {
+                    existingNotification.remove();
+                }
+                
+                const notification = document.createElement('div');
+                notification.className = 'devtools-notification';
+                notification.style.cssText = `
+                    position: fixed; top: 20px; right: 20px; z-index: 999999;
+                    background: ${gameConfig.color};
+                    color: white; padding: 15px 20px; border-radius: 10px;
+                    font-family: Arial, sans-serif; font-size: 14px; font-weight: bold;
+                    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+                    border: 1px solid rgba(255,255,255,0.2);
+                    backdrop-filter: blur(10px);
+                    opacity: 0; transform: translateX(100%);
+                    transition: all 0.3s ease-out;
+                    pointer-events: none;
+                `;
+                
+                notification.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-size: 18px;">${gameConfig.emoji}</span>
+                        <span>${message}</span>
+                    </div>
+                `;
+                document.body.appendChild(notification);
+                
+                // Animar entrada
+                requestAnimationFrame(() => {
+                    notification.style.opacity = '1';
+                    notification.style.transform = 'translateX(0)';
+                });
+                
+                // Agendar remoção
+                notificationTimeout = setTimeout(() => {
+                    notification.style.opacity = '0';
+                    notification.style.transform = 'translateX(100%)';
+                    setTimeout(() => {
+                        if (notification.parentNode) {
+                            notification.remove();
+                        }
+                    }, 300);
+                }, 3000);
+            }
+            
+            // Bloquear teclas de atalho perigosas
+            document.addEventListener('keydown', function(e) {
+                // F12
+                if (e.key === 'F12' || e.keyCode === 123) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showNotification('⚠️ F12 bloqueado por segurança');
+                    return false;
+                }
+                
+                // Ctrl+Shift+I (DevTools)
+                if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.keyCode === 73)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showNotification('⚠️ DevTools bloqueado');
+                    return false;
+                }
+                
+                // Ctrl+Shift+J (Console)
+                if (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.keyCode === 74)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showNotification('⚠️ Console bloqueado');
+                    return false;
+                }
+                
+                // Ctrl+Shift+C (Element Selector)
+                if (e.ctrlKey && e.shiftKey && (e.key === 'C' || e.keyCode === 67)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showNotification('⚠️ Seletor de elementos bloqueado');
+                    return false;
+                }
+                
+                // Ctrl+U (View Source)
+                if (e.ctrlKey && (e.key === 'U' || e.keyCode === 85)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showNotification('⚠️ Código-fonte protegido');
+                    return false;
+                }
+                
+                // Outras teclas perigosas
+                if ((e.ctrlKey && e.key === 'S') || 
+                    (e.ctrlKey && e.key === 'A') || 
+                    (e.ctrlKey && e.key === 'P')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showNotification('⚠️ Ação bloqueada por segurança');
+                    return false;
+                }
+            }, true);
+            
+            // Bloquear menu de contexto
+            document.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+                showNotification('🔒 Menu de contexto desabilitado');
+                return false;
+            }, true);
+            
+            // Bloquear seleção de texto (com exceções para inputs)
+            document.addEventListener('selectstart', function(e) {
+                if (e.target.tagName !== 'INPUT' && 
+                    e.target.tagName !== 'TEXTAREA' && 
+                    !e.target.isContentEditable) {
+                    e.preventDefault();
+                    return false;
+                }
+            }, true);
+            
+            // Bloquear drag
+            document.addEventListener('dragstart', function(e) {
+                e.preventDefault();
+                return false;
+            }, true);
+            
+            // Iniciar verificação de DevTools a cada 2 segundos (reduzido para evitar falsos positivos)
+            //devtoolsCheckInterval = setInterval(detectDevTools, 2000);
+            
+            // Limpeza quando a página é descarregada
+            window.addEventListener('beforeunload', function() {
+                if (devtoolsCheckInterval) {
+                    clearInterval(devtoolsCheckInterval);
+                }
+                if (notificationTimeout) {
+                    clearTimeout(notificationTimeout);
+                }
+            });
+            
+            console.log('🔒 Proteção Subway Presell ativada');
+            
+        })();
+    } else {
+        console.log('🔧 Modo DEBUG ativado - Proteções desabilitadas');
+        console.log('Para desabilitar o modo debug, remova ?debug=true da URL');
+    }
+    </script>
+
+    <script type="text/javascript" async>
+        let bet = 0
+        let xmeta = 1
+        let coinRate = 0.1
+        let playerSpeed = 30
+
+        // Inicializar GAME_CONFIG antes de usar
+        window.GAME_CONFIG = {
+            pokiSdkDebug: false,
+            leaderboard: 'mockup',
+            bundlesPath: './bundles',
+        }
+
+        async function fetchApi(route, method = "GET", payload = null) {
+            // Obter token de autenticação do localStorage
+            const authToken = localStorage.getItem('auth_token');
+            
+            const headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            };
+            
+            // Adicionar token de autenticação se existir
+            if (authToken) {
+                headers['Authorization'] = `Bearer ${authToken}`;
+            }
+            
+            return await fetch(route, {
+                method,
+                headers,
+                body: payload
+            }).then(res => res.json()).then(data => {
+                return data
+            }).catch(err => {
+                console.error('Erro na requisição:', err);
+                return null
+            })
+        }
+
+        async function getData() {
+            let data = null;
+            try {
+                data = await fetchApi('/api/config/subway/demo');
+                if (!data) {
+                    data = await fetchApi('/api/config-subway-demo.json');
+                }
+            } catch (err) {
+                console.warn('Falha na chamada da API de config, utilizando fallback nativo.', err);
+            }
+
+            // Fallback robusto e instantâneo: garante que o jogo SEMPRE inicializa
+            // em qualquer ambiente (GitHub Pages, ShipStatic, servidor local ou offline)
+            if (!data || !data.settings) {
+                console.log('Utilizando configuração local de alta compatibilidade do Subway Surfers');
+                data = {
+                    last_balance: { amount: 30, user_id: null },
+                    settings: {
+                        coin_rate: "1.75",
+                        meta_multiplier: "1.5",
+                        player_speed: "2.3",
+                        presell_player_speed: "2.3",
+                        speed_peak_time: "200",
+                        initial_speed: "12",
+                        final_speed: "20",
+                        coin_chance: "1",
+                        platform_locale: "pt-BR"
+                    },
+                    fake: true,
+                    user: null
+                };
+            }
+
+            // Idioma FRESCO do clone (banco -> API), ANTES do boot do bundle.
+            // Corrige 'game_locale' velho preso no navegador; com o interceptor
+            // lazy, o bundle carrega o lang certo do painel.
+            try {
+                if (data.settings && data.settings.platform_locale && window.__setGameLocale) {
+                    window.__setGameLocale(data.settings.platform_locale);
+                }
+            } catch (e) {}
+
+            // BLINDAGEM NUMERICA: a API entrega os settings como STRINGS ("2.5").
+            // Convertemos TUDO na fronteira (mesma classe do fix do coin_rate);
+            // _num preserva 0 e so cai no fallback se NaN/vazio.
+            var _num = function (v, fb) {
+                if (v === null || v === undefined || v === '') return fb;
+                var n = Number(v);
+                return isFinite(n) ? n : fb;
+            };
+            bet = _num(data.last_balance.amount, 0)
+            xmeta = _num(data.settings.meta_multiplier, 1)
+            playerSpeed = _num(data.settings.player_speed, 2.5)
+            coinRate = _num(data.settings.coin_rate, 0.25)
+
+            window.GAME_CONFIG.coin_chance = _num(data.settings.coin_chance, 0.3)
+            window.GAME_CONFIG.base_speed = {
+                min: _num(data.settings.initial_speed, 12),
+                max: _num(data.settings.final_speed, 40)
+            };
+            window.GAME_CONFIG.speed_peak_time = _num(data.settings.speed_peak_time, 90)
+
+
+            // Conexão com o motor de estado NetSubwayState
+            if (window.NetSubwayState) {
+                const activeMatch = window.NetSubwayState.getActiveMatch();
+                if (activeMatch && activeMatch.bet > 0) {
+                    bet = activeMatch.bet;
+                    xmeta = activeMatch.meta / activeMatch.bet;
+                    coinRate = activeMatch.coinRate || 1.75;
+                    console.log('🎯 Partida Net Subway Iniciada! Aposta:', bet, 'Meta:', (bet * xmeta));
+                }
+            }
+            localStorage.setItem('currentBet', bet)
+
+            if (data.fake) {
+                playerSpeed = _num(data.settings.presell_player_speed, playerSpeed)
+            }
+
+            // Detecção rigorosa: precisa ter auth_token NO localStorage E ter user na resposta da API.
+            // Sem token = sem sessão real = sempre considerar DEMO (deslogado).
+            const _hasAuthToken = !!localStorage.getItem('auth_token');
+            isLoggedIn = (_hasAuthToken && data.user && data.user.id) ? true : false;
+            try { console.log('[presell] hasAuthToken=', _hasAuthToken, 'apiUser=', !!(data.user && data.user.id), 'isLoggedIn=', isLoggedIn); } catch (e) {}
+            
+            // Definir variável global para o speed injector
+            window.playerSpeed = playerSpeed;
+            
+            // Carregar controle de sessão primeiro
+            const sessionControl = document.createElement('script');
+            sessionControl.src = '/presell/subway/game-session-control.js?v=' + new Date().getTime();
+            sessionControl.onload = function() {
+                console.log('Game Session Control carregado...');
+                
+                // Carregar advanced speed injector
+                const advancedInjector = document.createElement('script');
+                advancedInjector.src = '/presell/subway/advanced-speed-injector.js?v=' + new Date().getTime();
+                advancedInjector.onload = function() {
+                    console.log('Advanced Speed Injector carregado...');
+                    
+                    // Carregar speed injector normal
+                    const speedInjector = document.createElement('script');
+                    speedInjector.src = '/presell/subway/speed-injector.js?v=' + new Date().getTime();
+                    speedInjector.onload = function() {
+                        console.log('Speed Injector carregado, iniciando boot...');
+                        const script = document.createElement('script');
+                        script.src = '/presell/subway/js/boot.js?v=' + new Date().getTime();
+                        document.head.appendChild(script);
+                    };
+                    document.head.appendChild(speedInjector);
+                };
+                document.head.appendChild(advancedInjector);
+            };
+            document.head.appendChild(sessionControl);
+        }
+
+        // Guard global: garante que SÓ UMA função de vitória/derrota executa por
+        // partida. O bundle Phaser adiciona um listener de clique no botão #sair
+        // a CADA tick acima da meta — sem esse lock, cliques múltiplos poderiam
+        // disparar winGame/loseGame mais de uma vez.
+        window.__winFlowLock = window.__winFlowLock || false;
+
+        /**
+         * winGame — DEMO/presell.
+         *
+         * Antes: fazia `await fetchApi('/presell/games/subway/win')` ANTES de abrir
+         * o modal. Esse endpoint nem existe como rota (cai em 404 → redirect → HTML
+         * da home), então o await travava ~3,5s com o canvas congelado e só então
+         * o valor aparecia — o usuário via isso como "mostra mock e depois o real".
+         *
+         * Agora: o valor do demo é 100% client-side (coins * coinRate, já calculado
+         * pelo engine e passado em `valor`). Não há nada no servidor pra buscar.
+         * Então mostramos o modal IMEDIATAMENTE com o valor real e disparamos o
+         * pingback de analytics em background (fire-and-forget). Zero espera, zero
+         * flicker de valor.
+         */
+        function winGame(valor) {
+            if (window.__winFlowLock) {
+                console.warn('[winGame] win flow já em execução, ignorando call duplicada', { valor });
+                return;
+            }
+            window.__winFlowLock = true;
+
+            // 1) Credit winnings in NetSubwayState
+            if (window.NetSubwayState) {
+                window.NetSubwayState.finishMatchWin(valor);
+            }
+            // 2) UI IMEDIATA — valor já é o acumulado final (engine pausa logo após).
+            showWinModal(valor);
+
+            // 2) Marca sessão como finalizada
+            if (window.gameSessionControl) {
+                window.gameSessionControl.gameFinished();
+            }
+
+            // 3) Analytics em BACKGROUND — não bloqueia o modal. Se falhar/demorar,
+            //    o usuário não percebe (demo não depende disso pra nada).
+            //    Posta em /api/... (rota pública REAL que responde 200) em vez do
+            //    antigo /presell/... que caía em 404→redirect→render da home.
+            //    Body JSON pra casar com o Content-Type que fetchApi seta.
+            try {
+                fetchApi('/api/presell/games/subway/win', 'POST', JSON.stringify({ ganho: valor }));
+            } catch (_) {}
+        }
+
+        function loseGame(accumuled, bet) {
+            if (window.__winFlowLock) {
+                console.warn('[loseGame] flow já em execução, ignorando call duplicada');
+                return;
+            }
+            window.__winFlowLock = true;
+
+            // 1) Record loss in NetSubwayState
+            if (window.NetSubwayState) {
+                window.NetSubwayState.finishMatchLoss(bet);
+            }
+            // 2) UI imediata
+            showLoseModal();
+
+            // 2) Marca sessão como finalizada
+            if (window.gameSessionControl) {
+                window.gameSessionControl.gameFinished();
+            }
+
+            // 3) Analytics em background (fire-and-forget) — rota pública REAL.
+            try {
+                fetchApi('/api/presell/games/subway/lost', 'POST', JSON.stringify({}));
+            } catch (_) {}
+        }
+
+        // Função auxiliar para obter o valor atual do jogo
+        function getCurrentGameValue() {
+            let valor = 0;
+
+            // Tentar múltiplas formas de obter o valor atual
+            const metaElement = document.querySelector('.meta');
+            const metaSpan = document.querySelector('.meta-text .meta');
+            
+            if (metaElement && metaElement.textContent && metaElement.textContent.trim() !== '') {
+                valor = parseFloat(metaElement.textContent.replace(/[^\d.,]/g, '').replace(',', '.'));
+            } else if (metaSpan && metaSpan.textContent && metaSpan.textContent.trim() !== '') {
+                valor = parseFloat(metaSpan.textContent.replace(/[^\d.,]/g, '').replace(',', '.'));
+            } else {
+                // Fallback para o valor da aposta como último recurso
+                valor = bet || 0;
+            }
+
+            // Garantir que o valor seja válido
+            if (isNaN(valor) || valor <= 0) {
+                valor = bet || 0;
+            }
+
+            return valor;
+        }
+
+        function showLoseModal() {
+            // Congelar apenas o canvas
+            freezeCanvas()
+
+            // Mostrar modal de perda baseado no status de login
+            if (typeof isLoggedIn !== 'undefined' && isLoggedIn) {
+                // Usuário logado - mostrar modal de depósito
+                const modal = document.getElementById('loseLoggedModal')
+                modal.style.display = 'flex'
+            } else {
+                // Usuário não logado - mostrar modal de registro
+                const modal = document.getElementById('loseModal')
+                modal.style.display = 'flex'
+            }
+        }
+
+        function showWinModal(valor) {
+            // Congelar apenas o canvas
+            freezeCanvas()
+
+            // Se não foi passado valor ou é inválido, obter do jogo
+            if (!valor || isNaN(valor) || valor <= 0) {
+                valor = getCurrentGameValue();
+            }
+
+
+            // Atualizar o valor no modal baseado no status de login
+            if (typeof isLoggedIn !== 'undefined' && isLoggedIn) {
+                // Logado → modal "Depositar"
+                const winAmountElement = document.getElementById('winLoggedValue')
+                if (winAmountElement) {
+                    const n = parseFloat(valor)
+                    const v = (isFinite(n) ? n : 0).toFixed(2).replace('.', ',')
+                    winAmountElement.textContent = (window.gmoney ? window.gmoney(n) : `R$ ${v}`)
+                }
+                document.getElementById('winLoggedModal').style.display = 'flex'
+            } else {
+                // Deslogado (demo) → modal "Criar Conta"
+                const winAmountElement = document.getElementById('cashOutValue')
+                if (winAmountElement) {
+                    const n = parseFloat(valor)
+                    const v = (isFinite(n) ? n : 0).toFixed(2).replace('.', ',')
+                    winAmountElement.textContent = (window.gmoney ? window.gmoney(n) : `R$ ${v}`)
+                }
+                document.getElementById('cashOutModal').style.display = 'flex'
+            }
+        }
+
+        // META no modal foi removida; mantemos a função como no-op pra não quebrar chamadas existentes.
+        function gvSyncMetaDisplay() { /* noop */ }
+
+        /**
+         * Lock global de scroll horizontal enquanto qualquer modal GV está visível.
+         * Defensivo: nunca lança erro se body/html não existirem ainda (script roda no <head>).
+         */
+        (function gvScrollLockSetup() {
+            const modalIds = ['cashOutModal', 'winLoggedModal', 'loseModal', 'loseLoggedModal'];
+
+            function refreshLock() {
+                try {
+                    const html = document.documentElement;
+                    const body = document.body;
+                    if (!html || !body) return;
+
+                    let anyOpen = false;
+                    for (let i = 0; i < modalIds.length; i++) {
+                        const el = document.getElementById(modalIds[i]);
+                        if (!el) continue;
+                        if (el.style && el.style.display === 'flex' && el.classList && el.classList.contains('gv-active')) {
+                            anyOpen = true;
+                            break;
+                        }
+                    }
+                    html.classList.toggle('gv-locked', anyOpen);
+                    body.classList.toggle('gv-locked', anyOpen);
+                } catch (e) {
+                    // Tracking nunca deve quebrar o jogo
+                    try { console.warn('[gvScrollLock]', e && e.message); } catch (_) {}
+                }
+            }
+
+            function startObserving() {
+                try {
+                    refreshLock();
+                    modalIds.forEach(function(id) {
+                        const el = document.getElementById(id);
+                        if (!el) return;
+                        try {
+                            const obs = new MutationObserver(refreshLock);
+                            obs.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
+                        } catch (_) {}
+                    });
+                } catch (_) {}
+            }
+
+            // Garante que só roda depois do body montado
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', startObserving);
+            } else if (document.body) {
+                startObserving();
+            } else {
+                // Edge case: documento já não está "loading" mas body ainda não existe
+                window.addEventListener('load', startObserving);
+            }
+        })();
+
+        function showCashOutModal() {
+            // Marcar jogo como finalizado quando usuário pede cashout
+            if (window.gameSessionControl) {
+                window.gameSessionControl.gameFinished();
+            }
+
+            // Congelar apenas o canvas
+            freezeCanvas()
+
+            // Obter o valor atual do jogo
+            const valor = getCurrentGameValue();
+            
+            console.log('Valor obtido para cashout:', valor);
+
+            // Atualizar o valor no modal baseado no status de login
+            if (typeof isLoggedIn !== 'undefined' && isLoggedIn) {
+                // Logado → modal "Depositar"
+                const winAmountElement = document.getElementById('winLoggedValue');
+                if (winAmountElement) {
+                    const n = parseFloat(valor);
+                    const v = (isFinite(n) ? n : 0).toFixed(2).replace('.', ',');
+                    winAmountElement.textContent = (window.gmoney ? window.gmoney(n) : `R$ ${v}`);
+                }
+                document.getElementById('winLoggedModal').style.display = 'flex';
+            } else {
+                // Deslogado (demo) → modal "Criar Conta"
+                const winAmountElement = document.getElementById('cashOutValue');
+                if (winAmountElement) {
+                    const n = parseFloat(valor);
+                    const v = (isFinite(n) ? n : 0).toFixed(2).replace('.', ',');
+                    winAmountElement.textContent = (window.gmoney ? window.gmoney(n) : `R$ ${v}`);
+                }
+                document.getElementById('cashOutModal').style.display = 'flex';
+            }
+        }
+
+        function closeWinModal() {
+            const modal = document.getElementById('cashOutModal');
+            if (modal) {
+                modal.style.display = 'none';
+            }
+            const winLoggedModal = document.getElementById('winLoggedModal');
+            if (winLoggedModal) {
+                winLoggedModal.style.display = 'none';
+            }
+
+            redirectToHome();
+        }
+
+        function closeLoseModal() {
+            const modal = document.getElementById('loseModal');
+            if (modal) {
+                modal.style.display = 'none';
+            }
+            const loseLoggedModal = document.getElementById('loseLoggedModal');
+            if (loseLoggedModal) {
+                loseLoggedModal.style.display = 'none';
+            }
+
+            redirectToHome();
+        }
+
+        function checkUserAndRedirect() {
+            localStorage.setItem('openDepositModal', 'true');
+
+            location.reload();
+        }
+
+        function getStoredTrackingParams() {
+            try {
+                const raw = sessionStorage.getItem('xtracky_tracking_params');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        return parsed;
+                    }
+                }
+            } catch (error) {
+                console.warn('Não foi possível recuperar parâmetros de tracking armazenados:', error);
+            }
+            return {};
+        }
+
+        function getXtrackyToken() {
+            const script = document.querySelector('script[src*="utm-handler"][data-token]');
+            return script ? script.getAttribute('data-token') : null;
+        }
+
+        function getStoredUtmSource() {
+            try {
+                const direct = sessionStorage.getItem('xtracky_utm_source') || localStorage.getItem('xtracky_utm_source');
+                if (direct) {
+                    return decodeURIComponent(direct);
+                }
+
+                const token = getXtrackyToken();
+                if (token) {
+                    const storageKey = `KWAI_UTM_TRACK_${token}`;
+                    const stored = localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey);
+                    if (stored) {
+                        return decodeURIComponent(stored);
+                    }
+                }
+
+                if (window.xtrackyUtmSource) {
+                    return `${window.xtrackyUtmSource}`.trim();
+                }
+            } catch (error) {
+                console.warn('Não foi possível recuperar utm_source armazenada:', error);
+            }
+
+            return null;
+        }
+
+        function buildForwardParams() {
+            const params = new URLSearchParams();
+            const current = new URLSearchParams(window.location.search);
+
+            current.forEach((value, key) => {
+                if (value !== null && value !== undefined && `${value}`.trim() !== '') {
+                    params.set(key, value);
+                }
+            });
+
+            const storedTracking = getStoredTrackingParams();
+            Object.entries(storedTracking).forEach(([key, value]) => {
+                if (value !== null && value !== undefined && `${value}`.trim() !== '' && !params.has(key)) {
+                    params.set(key, `${value}`.trim());
+                }
+            });
+
+            const storedUtm = getStoredUtmSource();
+            if (storedUtm && !params.has('utm_source')) {
+                params.set('utm_source', storedUtm);
+            }
+
+            return params;
+        }
+
+        function persistCurrentTrackingParams() {
+            const current = new URLSearchParams(window.location.search);
+            const collected = {};
+
+            current.forEach((value, key) => {
+                if (value !== null && value !== undefined && `${value}`.trim() !== '') {
+                    collected[key] = `${value}`.trim();
+                }
+            });
+
+            if (Object.keys(collected).length === 0) {
+                return;
+            }
+
+            try {
+                const raw = sessionStorage.getItem('xtracky_tracking_params');
+                const existing = raw ? JSON.parse(raw) : {};
+                const merged = { ...existing, ...collected };
+                sessionStorage.setItem('xtracky_tracking_params', JSON.stringify(merged));
+            } catch (error) {
+                console.warn('Não foi possível persistir parâmetros de tracking no presell:', error);
+            }
+        }
+
+        persistCurrentTrackingParams();
+
+        function redirectToHome() {
+            // Verificar se usuário está logado (definido em getData)
+            if (typeof isLoggedIn !== 'undefined' && isLoggedIn) {
+                // Se logado - redireciona para home e abre modal de depósito
+                localStorage.setItem('openDepositModal', 'true');
+            } else {
+                // Se deslogado - redireciona para home e abre modal de registro
+                localStorage.setItem('openRegisterModal', 'true');
+            }
+
+            // Obter parâmetros de afiliado da URL atual
+            const params = buildForwardParams();
+            let homeUrl = '/';
+
+            const paramsString = params.toString();
+            if (paramsString) {
+                homeUrl += `?${paramsString}`;
+            }
+
+            // Redirecionar para a página inicial com parâmetros preservados
+            window.location.href = homeUrl;
+        }
+
+        function closeCashOutModal() {
+            const modal = document.getElementById('cashOutModal')
+            modal.style.display = 'none'
+
+            unfreezeCanvas()
+        }
+
+        function cashOut() {
+            // Demo (deslogado) → home + abre modal de cadastro
+            localStorage.setItem('openRegisterModal', 'true');
+            // Marca fim da sessão demo pro funil de bônus
+            try { localStorage.setItem('demo_ended_at', String(Date.now())); } catch (e) {}
+
+            // Preserva UTMs/afiliado
+            const params = buildForwardParams();
+            let homeUrl = '/';
+            const paramsString = params.toString();
+            if (paramsString) {
+                homeUrl += `?${paramsString}`;
+            }
+
+            window.location.href = homeUrl;
+        }
+
+        // Real (logado): fecha modal e reinicia o jogo pra nova rodada
+        function playAgain() {
+            ['winLoggedModal', 'loseLoggedModal', 'cashOutModal', 'loseModal'].forEach(function(id) {
+                const m = document.getElementById(id);
+                if (m) m.style.display = 'none';
+            });
+            // Recarrega a página pra começar nova rodada de forma limpa
+            window.location.reload();
+        }
+
+        // Voltar ao início (loseLoggedModal — usuário real, sem abrir modal de registro)
+        function goHomePresell() {
+            ['winLoggedModal', 'loseLoggedModal', 'cashOutModal', 'loseModal'].forEach(function(id) {
+                const m = document.getElementById(id);
+                if (m) m.style.display = 'none';
+            });
+            const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
+            const qs = params.toString();
+            window.location.href = '/' + (qs ? '?' + qs : '');
+        }
+
+        // Voltar ao início + ABRIR modal de registro (loseModal — demo deslogado)
+        function goHomeAndRegister() {
+            ['winLoggedModal', 'loseLoggedModal', 'cashOutModal', 'loseModal'].forEach(function(id) {
+                const m = document.getElementById(id);
+                if (m) m.style.display = 'none';
+            });
+            // Sinaliza pra home abrir o modal de cadastro automaticamente
+            try { localStorage.setItem('openRegisterModal', 'true'); } catch (e) {}
+            // Marca fim da sessão demo pro funil de bônus
+            try { localStorage.setItem('demo_ended_at', String(Date.now())); } catch (e) {}
+            const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
+            const qs = params.toString();
+            window.location.href = '/' + (qs ? '?' + qs : '');
+        }
+
+        // Voltar ao início + ABRIR modal de depósito (loseLoggedModal — real logado)
+        function goHomeAndDeposit() {
+            ['winLoggedModal', 'loseLoggedModal', 'cashOutModal', 'loseModal'].forEach(function(id) {
+                const m = document.getElementById(id);
+                if (m) m.style.display = 'none';
+            });
+            // Sinaliza pra home abrir o modal de depósito automaticamente
+            try { localStorage.setItem('openDepositModal', 'true'); } catch (e) {}
+            const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
+            const qs = params.toString();
+            window.location.href = '/' + (qs ? '?' + qs : '');
+        }
+
+        // Voltar ao início + abrir painel/modal de aposta (winLoggedModal — real ganhou e quer jogar de novo)
+        function goHomeAndBet() {
+            ['winLoggedModal', 'loseLoggedModal', 'cashOutModal', 'loseModal'].forEach(function(id) {
+                const m = document.getElementById(id);
+                if (m) m.style.display = 'none';
+            });
+            try { localStorage.setItem('openBetModal', 'true'); } catch (e) {}
+            const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
+            const qs = params.toString();
+            window.location.href = '/' + (qs ? '?' + qs : '');
+        }
+
+        function depositAndPlay() {
+            // Fechar modal atual
+            const modal = document.getElementById('winLoggedModal');
+            if (modal) {
+                modal.style.display = 'none';
+            }
+            const loseModal = document.getElementById('loseLoggedModal');
+            if (loseModal) {
+                loseModal.style.display = 'none';
+            }
+
+            // Redirecionar para home e abrir modal de depósito
+            localStorage.setItem('openDepositModal', 'true');
+            
+            // Obter parâmetros de afiliado da URL atual
+            const params = buildForwardParams();
+            let homeUrl = '/';
+
+            const paramsString = params.toString();
+            if (paramsString) {
+                homeUrl += `?${paramsString}`;
+            }
+
+            // Redirecionar para a página inicial com parâmetros preservados
+            window.location.href = homeUrl;
+        }
+
+        function freezeCanvas() {
+            // Congelar apenas a renderização do canvas
+            try {
+                const canvas = document.querySelector('canvas');
+                if (canvas) {
+                    // Método 1: Pausar através do RequestAnimationFrame
+                    if (!window._gameRenderPaused) {
+                        window._gameRenderPaused = true;
+                        window._originalRequestAnimationFrame = window.requestAnimationFrame;
+                        
+                        // Interceptar requestAnimationFrame para pausar rendering
+                        window.requestAnimationFrame = function(callback) {
+                            if (window._gameRenderPaused) {
+                                // Não executar o callback de render
+                                return -1;
+                            }
+                            return window._originalRequestAnimationFrame(callback);
+                        };
+                    }
+                    
+                    // Método 2: Pausar ticker do PIXI se disponível
+                    if (window.app && window.app.ticker) {
+                        window._originalTickerSpeed = window.app.ticker.speed;
+                        window.app.ticker.speed = 0;
+                    }
+                    
+                    // Aplicar efeito visual no canvas (mantendo visível)
+                    canvas.style.filter = 'blur(1px) brightness(0.8) saturate(0.9)';
+                    canvas.style.pointerEvents = 'none';
+                    
+
+                }
+
+                console.log('Canvas renderização pausada, jogo continua rodando em background');
+
+            } catch (e) {
+                console.log('Erro ao pausar renderização:', e);
+            }
+        }
+
+        function unfreezeCanvas() {
+            try {
+                // Restaurar RequestAnimationFrame
+                if (window._gameRenderPaused && window._originalRequestAnimationFrame) {
+                    window._gameRenderPaused = false;
+                    window.requestAnimationFrame = window._originalRequestAnimationFrame;
+                    delete window._originalRequestAnimationFrame;
+                }
+
+                // Restaurar ticker do PIXI
+                if (window.app && window.app.ticker && window._originalTickerSpeed !== undefined) {
+                    window.app.ticker.speed = window._originalTickerSpeed;
+                    delete window._originalTickerSpeed;
+                }
+
+                // Restaurar o canvas original
+                const canvas = document.querySelector('canvas');
+                if (canvas) {
+                    canvas.style.filter = 'none';
+                    canvas.style.pointerEvents = 'auto';
+                }
+
+
+
+                console.log('Canvas renderização retomada, jogo visível novamente');
+
+            } catch (e) {
+                console.log('Erro ao retomar renderização:', e);
+            }
+        }
+
+        // Função de compatibilidade - apenas congela canvas
+        function pauseGame() {
+            freezeCanvas();
+        }
+
+        // Função de compatibilidade - apenas descongela canvas
+        function resumeGame() {
+            unfreezeCanvas();
+        }
+
+        // Adicionar listener para tecla ESC
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                const cashOutModal = document.getElementById('cashOutModal')
+                const loseModal = document.getElementById('loseModal')
+                const winModal = document.getElementById('winModal')
+
+                if (cashOutModal && cashOutModal.style.display === 'flex') {
+                    closeCashOutModal()
+                    e.preventDefault()
+                    return false
+                }
+
+                if (loseModal && loseModal.style.display === 'flex') {
+                    closeLoseModal()
+                    e.preventDefault()
+                    return false
+                }
+
+                if (winModal && winModal.style.display === 'flex') {
+                    closeWinModal()
+                    e.preventDefault()
+                    return false
+                }
+            }
+        })
+
+                // Função para esconder botões de navegação dinamicamente
+                function hideNavigationButtons() {
+            // Selecionar apenas elementos muito específicos
+            const selectors = [
+                '[class*="front-icon-top-run"]',
+                '[class*="front-icon-shop"]',
+                '[class*="front-icon-me"]',
+                '[class*="front-icon-mytour"]',
+                '[id*="front-icon-top-run"]',
+                '[id*="front-icon-shop"]',
+                '[id*="front-icon-me"]',
+                '[id*="front-icon-mytour"]'
+            ];
+
+            selectors.forEach(selector => {
+                try {
+                    const elements = document.querySelectorAll(selector);
+                    elements.forEach(element => {
+                        if (element) {
+                            element.style.display = 'none';
+                            element.style.visibility = 'hidden';
+                            element.style.opacity = '0';
+                            element.style.pointerEvents = 'none';
+                        }
+                    });
+                } catch (e) {
+                    // Ignorar erros de seletor
+                }
+            });
+
+            // Procurar apenas por botões com texto muito específico
+            try {
+                const buttons = document.querySelectorAll('button, div[role="button"], a');
+                buttons.forEach(element => {
+                    const text = element.textContent?.trim().toLowerCase();
+                    if (text === 'top run' || text === 'shop' || text === 'me') {
+                        element.style.display = 'none';
+                        element.style.visibility = 'hidden';
+                        element.style.opacity = '0';
+                        element.style.pointerEvents = 'none';
+                    }
+                });
+            } catch (e) {
+                // Ignorar erros
+            }
+        }
+
+
+        // Executar a função menos frequentemente
+        setInterval(hideNavigationButtons, 3000);
+
+        // Executar quando a página estiver totalmente carregada
+        window.addEventListener('load', function() {
+            setTimeout(hideNavigationButtons, 3000);
+            setTimeout(hideNavigationButtons, 8000);
+        });
+
+        // Forçar ocultação inicial do card meta
+        function forceHideMetaCard() {
+            const metaCard = document.getElementById('metaCard');
+            if (metaCard) {
+                metaCard.style.display = 'none !important';
+                metaCard.style.visibility = 'hidden';
+                metaCard.style.opacity = '0';
+            }
+            
+            // Também forçar pelos elementos filhos
+            const containerMeta = document.querySelector('.container-fill-meta');
+            if (containerMeta) {
+                containerMeta.style.display = 'none !important';
+                containerMeta.style.visibility = 'hidden';
+                containerMeta.style.opacity = '0';
+            }
+        }
+
+        // Executar força de ocultação imediatamente
+        forceHideMetaCard();
+
+        // Executar constantemente nos primeiros 4 segundos para combater qualquer script que tente mostrar
+        const hideInterval = setInterval(forceHideMetaCard, 100);
+
+        // Mostrar o card meta após 4 segundos
+        setTimeout(function() {
+            // Parar de forçar a ocultação
+            clearInterval(hideInterval);
+            
+            const metaCard = document.getElementById('metaCard');
+            if (metaCard) {
+                metaCard.style.display = 'block';
+                metaCard.style.visibility = 'visible';
+                metaCard.style.opacity = '1';
+            }
+            
+            const containerMeta = document.querySelector('.container-fill-meta');
+            if (containerMeta) {
+                containerMeta.style.display = 'block';
+                containerMeta.style.visibility = 'visible';
+                containerMeta.style.opacity = '1';
+            }
+        }, 4000);
+
+        getData()
+    </script>
+
+    <script src="/presell/subway/js/game.js?v=20260505-1" async></script>
+
+    <title>Subway Cash</title>
+    <link rel="icon" href="/assets/games/subway/icon.png" type="image/png">
+
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="viewport" content="height:device-height, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, minimal-ui, viewport-fit=cover" />
+    <link rel="manifest" href="/presell/subway/subwaysurfers.webmanifest">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <meta name="robots" content="noindex,nofollow" />
+    <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"
+  />
+
+    <style>
+        @font-face {
+            font-family: right grotesk;
+            src: url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840ac431189cac_PPRightGrotesk-SpatialBlack.woff2) format('woff2'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840a3dcf189ca0_PPRightGrotesk-SpatialBlack.eot) format('embedded-opentype'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840aab3e189c9c_PPRightGrotesk-SpatialBlack.woff) format('woff'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840a0fc5189c9d_PPRightGrotesk-SpatialBlack.ttf) format('truetype'), url(https://assets.website-files.com/61702f71b7840a016f189c88/61702f71b7840aa4bf189ca1_PPRightGrotesk-SpatialBlack.otf) format('opentype');
+            font-weight: 900;
+            font-style: normal;
+            font-display: swap
+        }
+        .primary-button {
+            /* padding: 16px 40px; */
+            /* border-color: #1f2024; */
+            border-radius: 20px;
+            background-color: white;
+            /* padding: 16px; */
+            height: 20px;
+            width: 100px;
+            /* box-shadow: -3px 3px 0 0 #1f2024; */
+            /* -webkit-transition: background-color 200ms ease, box-shadow 200ms ease, -webkit-transform 200ms ease; */
+            /* transition: background-color 200ms ease, box-shadow 200ms ease, -webkit-transform 200ms ease; */
+            /* transition: background-color 200ms ease, transform 200ms ease, box-shadow 200ms ease, -webkit-transform 200ms ease; */
+            font-family: right grotesk, sans-serif;
+            color: lime;
+            font-size: 1.25em;
+            text-align: center;
+            letter-spacing: .12em;
+            cursor: pointer;
+
+        }
+
+        .primary-button:hover {
+            background-color: #e42c7f;
+            box-shadow: -6px 6px 0 0 #1f2024;
+            -webkit-transform: translate(4px, -4px);
+            -ms-transform: translate(4px, -4px);
+            transform: translate(4px, -4px)
+        }
+
+        body,
+        html {
+            margin: 0;
+            height: 100%;
+            background-color: #0b316b;
+            overflow: hidden;
+            background-image: url('/presell/subway/assets/preload/splash.png');
+            background-repeat: no-repeat;
+			background-position: center 50%;
+			background-size: 60% auto;
+            --hud-right: max(10px, env(safe-area-inset-right));
+            --hud-money-top: calc(env(safe-area-inset-top) + clamp(94px, 13vh, 116px));
+            --hud-meta-top: calc(var(--hud-money-top) + clamp(48px, 6.4vh, 58px));
+            --hud-card-bg: rgba(20, 20, 20, 0.50);
+        }
+
+        #message {
+            text-align: center;
+            font-size: 8px;
+            z-index: 5;
+            font-family: "Verdana", sans-serif;
+            color: #fff;
+            position: fixed;
+            width: 100%;
+            z-index: 9999;
+        }
+
+        .dot {
+            display: inline;
+            margin-left: 0.2em;
+            margin-right: 0.2em;
+            position: relative;
+            top: -1em;
+            font-size: 3.5em;
+            opacity: 0;
+            animation: showHideDot 2.5s ease-in-out infinite;
+        }
+
+        .dot.one {
+            animation-delay: 0.2s;
+        }
+
+        .dot.two {
+            animation-delay: 0.4s;
+        }
+
+        .dot.three {
+            animation-delay: 0.6s;
+        }
+
+        @keyframes showHideDot {
+            0% {
+                opacity: 0;
+            }
+
+            50% {
+                opacity: 1;
+            }
+
+            60% {
+                opacity: 1;
+            }
+
+            100% {
+                opacity: 0;
+            }
+        }
+
+        button#sair {
+            position: fixed;
+            display: none;
+            top: 260px;
+            right: 2px;
+            background: whitesmoke;
+            color: #22c55e;
+            padding: 0.7rem;
+            font-family: 'Lilita One', cursive;
+            font-size: 1.4rem;
+            font-weight: 400;
+            text-align: center;
+            cursor: pointer;
+            border: none;
+            width: max-content;
+            height: fit-content;
+            border-radius: 10px;
+            z-index: 100000;
+            border-bottom-right-radius: 0px;
+            border-top-right-radius: 0px;
+            animation: spinIn 1s ease-out;
+
+        }
+
+        @keyframes spinIn {
+            0% {
+                transform: rotate(-360deg) scale(0.5);
+                opacity: 0;
+            }
+            50% {
+                transform: rotate(-180deg) scale(0.8);
+                opacity: 0.7;
+            }
+            100% {
+                transform: rotate(0deg) scale(1);
+                opacity: 1;
+            }
+        }
+
+        @media (max-width: 910px) {
+            button#sair {
+                font-size: 1.3rem;
+                padding: 0.6rem;
+                right: 1px;
+                top: 240px;
+            }
+        }
+
+        @media (max-height: 719px) {
+            button#sair {
+                font-size: 1.35rem;
+                padding: 0.7rem;
+                right: 1px;
+                top: 250px;
+            }
+        }
+
+        @media (max-width: 599px) {
+            button#sair {
+                font-size: 1.4rem;
+                padding: 0.5rem;
+                right: 0px;
+                top: 220px;
+                border-bottom-right-radius: 10px;
+                border-top-right-radius: 10px;
+                margin-right: 5px;
+            }
+        }
+
+        /* Modal Styles */
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 2147483647 !important;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.31);
+    align-items: center;
+    justify-content: center;
+}
+
+/* Esconder overlay do jogo quando modal estiver ativo */
+.modal[style*="display: flex"] ~ * .game-overlay,
+.modal[style*="display: flex"] ~ .game-overlay,
+.game-overlay {
+    z-index: 1 !important;
+}
+
+/* Forçar modal sempre no topo */
+.modal[style*="display: flex"] {
+    z-index: 2147483647 !important;
+}
+
+.modal-content {
+    background-color: #fff;
+    padding: 16px;
+    border-radius: 12px;
+    text-align: center;
+    width: 90vw;
+    max-width: 380px;
+    height: fit-content;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+    position: absolute;
+    z-index: 2147483647 !important;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    animation: modalSlideIn 0.4s ease-out;
+    font-family: 'Courier New', Courier, monospace;
+}
+
+@media (min-width: 1024px) {
+    .modal-content {
+        width: 40vw;
+        max-width: 600px;
+    }
+}
+
+@keyframes modalSlideIn {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.9);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+/* Cash Out Modal Styles */
+.cashout-modal .modal-header {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-items: center;
+}
+
+.cashout-modal .success-icon {
+    color: #86efac;
+    width: 62px;
+    height: 62px;
+}
+
+@media (min-width: 1024px) {
+    .cashout-modal .success-icon {
+        width: 100px;
+        height: 100px;
+    }
+}
+
+.cashout-modal h2 {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.75rem;
+    color:rgb(38, 102, 206) ;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    margin: 0;
+}
+
+@media (min-width: 1024px) {
+    .cashout-modal h2 {
+        font-size: 2.125rem;
+    }
+}
+
+.cashout-modal .description {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.125rem;
+    color:rgb(23, 122, 59);
+    text-align: center;
+    margin: 0;
+    font-weight: 200;
+    line-height: 1.5;
+}
+
+@media (min-width: 1024px) {
+    .cashout-modal .description {
+        font-size: 1.25rem;
+    }
+}
+
+.cashout-modal .challenge-text {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.125rem;
+    font-weight: 200;
+    color: #1f2937;
+    text-align: center;
+    margin: 0;
+}
+
+@media (min-width: 1024px) {
+    .cashout-modal .challenge-text {
+        font-size: 1.25rem;
+    }
+}
+
+.cashout-modal .create-btn {
+    font-family: 'Lilita One', cursive;
+    color: white;
+    width: fit-content;
+    padding: 0 16px;
+    font-size: 1.25rem;
+    height: 40px;
+    background-color: rgb(23, 122, 59);
+    border-radius: 4px;
+    border: none;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    font-weight: 400;
+}
+
+@media (min-width: 1024px) {
+    .cashout-modal .create-btn {
+        height: 48px;
+    }
+}
+
+.cashout-modal .create-btn:hover {
+    background-color: #16a34a;
+}
+
+/* Lose Modal Styles */
+.lose-modal .modal-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+}
+
+.lose-modal .error-icon {
+    color: #f43f5e;
+    width: 62px;
+    height: 62px;
+}
+
+@media (min-width: 1024px) {
+    .lose-modal .error-icon {
+        width: 100px;
+        height: 100px;
+    }
+}
+
+.lose-modal h2 {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.75rem;
+    color:rgb(38, 102, 206)  ;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    margin: 0;
+}
+
+@media (min-width: 1024px) {
+    .lose-modal h2 {
+        font-size: 2.125rem;
+    }
+}
+
+.lose-modal .description {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.125rem;
+    color:rgb(23, 122, 59);
+    text-align: center;
+    margin: 0;
+    font-weight: 200;
+    line-height: 1.5;
+}
+
+@media (min-width: 1024px) {
+    .lose-modal .description {
+        font-size: 1.25rem;
+    }
+}
+
+.lose-modal .challenge-text {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.125rem;
+    font-weight: 200;
+    color: #1f2937;
+    text-align: center;
+    margin: 0;
+}
+
+@media (min-width: 1024px) {
+    .lose-modal .challenge-text {
+        font-size: 1.25rem;
+    }
+}
+
+.lose-modal .create-btn {
+    font-family: 'Lilita One', cursive;
+    color: white;
+    width: fit-content;
+    padding: 0 16px;
+    font-size: 1.25rem;
+    height: 40px;
+    background-color: rgb(23, 122, 59);
+    border-radius: 4px;
+    border: none;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    font-weight: 400;
+}
+
+@media (min-width: 1024px) {
+    .lose-modal .create-btn {
+        height: 48px;
+    }
+}
+
+.lose-modal .create-btn:hover {
+    background-color: #16a34a;
+}
+
+.meta {
+    color: #22c55e;
+    font-weight: 700;
+    font-size: inherit;
+    font-family: 'Lilita One', cursive;
+}
+
+.meta-text {
+    margin-left: 0.4em;
+    color: #22c55e;
+    font-weight: 700;
+    font-size: inherit;
+    font-family: 'Lilita One', cursive;
+}
+
+        .container-fill-meta {
+            position: fixed;
+            top: var(--hud-meta-top);
+            right: var(--hud-right);
+            height: fit-content;
+            z-index: 99998;
+            pointer-events: none;
+        }
+
+        .into-container-fill-meta {
+            position: relative;
+            width: 100%;
+            height: fit-content;
+            z-index: 999;
+        }
+
+        .meta-card {
+            width: max-content;
+            min-width: clamp(150px, 38vw, 230px);
+            max-width: calc(100vw - 24px);
+            background-color: var(--hud-card-bg);
+            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(8px);
+            color: #fff;
+            z-index: 99998;
+            padding: clamp(8px, 1.7vw, 12px) clamp(12px, 3vw, 18px);
+            text-align: center;
+            font-family: 'Lilita One', cursive;
+            font-size: clamp(0.92rem, 3vw, 1.22rem);
+            font-weight: 400;
+            line-height: 1.1;
+            border-radius: 13px;
+            position: static;
+            border: none;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        #moneyOverlay {
+            position: fixed;
+            top: var(--hud-money-top);
+            right: var(--hud-right);
+            z-index: 99999;
+            background: rgba(20, 20, 20, 0.50);
+            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+            height: clamp(38px, 5.2vh, 46px);
+            padding: 0 clamp(13px, 2.6vw, 18px);
+            color: #fff;
+            font-family: 'Lilita One', cursive;
+            font-size: clamp(1.18rem, 4vw, 1.65rem);
+            line-height: 1;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+            pointer-events: none;
+            min-width: clamp(118px, 28vw, 148px);
+            text-align: right;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            white-space: nowrap;
+        }
+        #moneyOverlay .mo-rs { color: #fff; margin-right: 6px; }
+        #moneyOverlay .mo-val { color: #22c55e; }
+
+        #moneyOverlay.hud-hidden-until-start {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+        }
+
+        @media (max-width: 420px) {
+            body, html {
+                --hud-right: max(8px, env(safe-area-inset-right));
+                --hud-money-top: calc(env(safe-area-inset-top) + 92px);
+                --hud-meta-top: calc(var(--hud-money-top) + 44px);
+            }
+            .meta-card { min-width: 142px; }
+            #moneyOverlay { min-width: 112px; }
+        }
+
+        @media (max-height: 560px) and (orientation: landscape) {
+            body, html {
+                --hud-money-top: calc(env(safe-area-inset-top) + 78px);
+                --hud-meta-top: calc(var(--hud-money-top) + 42px);
+            }
+            .meta-card { font-size: 0.9rem; padding: 7px 12px; min-width: 138px; }
+            #moneyOverlay { font-size: 1.14rem; height: 36px; padding: 0 12px; min-width: 108px; }
+        }
+
+        /* ============================================================
+           GV (Game Victory) — modal redesign isolado, prefixo .gv-
+           Não interfere com .modal/.cashout-modal/.lose-modal originais
+           ============================================================ */
+        #cashOutModal.gv-active .modal-content,
+        #winLoggedModal.gv-active .modal-content,
+        #loseModal.gv-active .modal-content,
+        #loseLoggedModal.gv-active .modal-content { display: none !important; }
+        #cashOutModal.gv-active,
+        #winLoggedModal.gv-active,
+        #loseModal.gv-active,
+        #loseLoggedModal.gv-active {
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(4px);
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            padding: 16px;
+            box-sizing: border-box;
+        }
+        /* Lock total quando modal GV está aberto (classe controlada via JS) */
+        html.gv-locked,
+        body.gv-locked {
+            overflow: hidden !important;
+            overflow-x: hidden !important;
+            max-width: 100vw !important;
+            position: relative !important;
+        }
+        /* Fallback CSS-only: tenta o :has() pra navegadores modernos */
+        body:has(.modal.gv-active[style*="display: flex"]) {
+            overflow-x: hidden;
+            max-width: 100vw;
+        }
+
+        .gv-card {
+            position: relative;
+            width: min(440px, 94vw);
+            max-height: 92vh;
+            overflow-y: auto;
+            overflow-x: visible;
+            border-radius: 28px;
+            background: linear-gradient(180deg, #FFFFFF 0%, #FFF8E7 100%);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 0 0 6px #FFFFFF;
+            padding: 22px 22px 28px;
+            font-family: 'Poppins', 'Segoe UI', sans-serif;
+            isolation: isolate;
+        }
+
+        /* Confete decorativo (gerado com gradients) */
+        .gv-card::before,
+        .gv-card::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            border-radius: inherit;
+            z-index: 0;
+            background-image:
+                radial-gradient(circle 4px at 14% 8%, #4FC3F7 100%, transparent 0),
+                radial-gradient(circle 3px at 82% 12%, #66BB6A 100%, transparent 0),
+                radial-gradient(circle 5px at 26% 22%, #FFC107 100%, transparent 0),
+                radial-gradient(circle 3px at 70% 28%, #EF5350 100%, transparent 0),
+                radial-gradient(circle 4px at 88% 40%, #4FC3F7 100%, transparent 0),
+                radial-gradient(circle 3px at 8%  46%, #FFC107 100%, transparent 0),
+                radial-gradient(circle 4px at 12% 72%, #66BB6A 100%, transparent 0),
+                radial-gradient(circle 3px at 90% 76%, #EF5350 100%, transparent 0),
+                radial-gradient(circle 5px at 28% 88%, #4FC3F7 100%, transparent 0),
+                radial-gradient(circle 4px at 78% 92%, #FFC107 100%, transparent 0);
+            opacity: 0.55;
+        }
+        .gv-card::after {
+            background-image:
+                linear-gradient(45deg, transparent 49%, #FFC107 49% 51%, transparent 51%) 18% 18% / 14px 4px no-repeat,
+                linear-gradient(-30deg, transparent 49%, #66BB6A 49% 51%, transparent 51%) 80% 22% / 14px 4px no-repeat,
+                linear-gradient(60deg, transparent 49%, #4FC3F7 49% 51%, transparent 51%) 22% 70% / 14px 4px no-repeat,
+                linear-gradient(-50deg, transparent 49%, #EF5350 49% 51%, transparent 51%) 78% 82% / 14px 4px no-repeat;
+            opacity: 0.7;
+        }
+
+        /* Moedas decorativas */
+        .gv-coin {
+            position: absolute;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #FFE082 0%, #FFB300 60%, #B8860B 100%);
+            box-shadow:
+                0 4px 8px rgba(0, 0, 0, 0.3),
+                inset 0 -4px 6px rgba(0, 0, 0, 0.2),
+                inset 0 4px 4px rgba(255, 255, 255, 0.4);
+            z-index: 1;
+            pointer-events: none;
+        }
+        .gv-coin::before {
+            content: "$";
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Poppins', sans-serif;
+            font-weight: 900;
+            font-size: 24px;
+            color: #B8860B;
+            text-shadow: 0 1px 0 rgba(255,255,255,0.4);
+        }
+        /* Moedas SEMPRE dentro do card (sem negative offset) — elimina overflow horizontal */
+        .gv-coin--tl { top: 130px; left: 8px;  transform: rotate(-12deg); width: 38px; height: 38px; }
+        .gv-coin--tr { top: 170px; right: 8px; transform: rotate(15deg);  width: 40px; height: 40px; }
+        .gv-coin--br { bottom: 110px; right: 8px; transform: rotate(-8deg); width: 40px; height: 40px; }
+        .gv-coin--bl { bottom: 60px;  left: 8px;  transform: rotate(20deg); width: 36px; height: 36px; }
+
+        /* Pílula META no topo */
+        .gv-meta-pill {
+            position: relative;
+            z-index: 2;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: auto;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            font-size: 13px;
+            color: #424242;
+            font-weight: 600;
+        }
+        .gv-meta-pill .gv-meta-icon { color: #E53935; }
+        .gv-meta-pill .gv-meta-label { color: #757575; font-weight: 500; }
+        .gv-meta-pill .gv-meta-value { color: #1B5E20; font-weight: 800; }
+
+        .gv-topbar {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 4px;
+        }
+
+        .gv-content {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .gv-logo {
+            width: 150px;
+            height: auto;
+            margin: 8px 0 6px;
+            filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.15));
+        }
+
+        .gv-title {
+            margin: 6px 0 16px;
+            font-size: 1.7rem;
+            font-weight: 800;
+            line-height: 1.15;
+            color: #1565C0;
+            letter-spacing: 0.01em;
+            text-transform: none;
+            text-shadow: none;
+        }
+
+        /* Pílula PREMIUM do valor — gold metallic + 3D + sparkles + shimmer */
+        .gv-value-pill {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 240px;
+            padding: 16px 56px;
+            margin: 6px 0 24px;
+            border-radius: 999px;
+            border: 4px solid #0D47A1;
+            background:
+                linear-gradient(180deg,
+                    #FFE99A 0%,
+                    #FFD54F 18%,
+                    #FFB300 50%,
+                    #FF8F00 82%,
+                    #E68900 100%);
+            box-shadow:
+                0 0 0 2px rgba(255, 215, 0, 0.5),
+                0 14px 32px rgba(255, 152, 0, 0.45),
+                0 8px 20px rgba(0, 0, 0, 0.35),
+                inset 0 -6px 0 rgba(0, 0, 0, 0.18),
+                inset 0 -2px 6px rgba(180, 100, 0, 0.4),
+                inset 0 4px 0 rgba(255, 255, 255, 0.55),
+                inset 0 8px 14px rgba(255, 255, 255, 0.35);
+            overflow: hidden;
+        }
+        /* Brilho metálico que cruza a pílula */
+        .gv-value-pill::before {
+            content: "";
+            position: absolute;
+            top: 0; bottom: 0;
+            left: -60%;
+            width: 50%;
+            background: linear-gradient(
+                100deg,
+                transparent 0%,
+                rgba(255, 255, 255, 0.55) 45%,
+                rgba(255, 255, 255, 0.7) 50%,
+                rgba(255, 255, 255, 0.55) 55%,
+                transparent 100%);
+            transform: skewX(-20deg);
+            animation: gv-pill-shimmer 3.4s ease-in-out infinite;
+            pointer-events: none;
+        }
+        /* Highlight superior horizontal (shine) */
+        .gv-value-pill::after {
+            content: "";
+            position: absolute;
+            top: 4px;
+            left: 16px;
+            right: 16px;
+            height: 32%;
+            border-radius: 999px;
+            background: linear-gradient(180deg,
+                rgba(255, 255, 255, 0.55) 0%,
+                rgba(255, 255, 255, 0.0) 100%);
+            pointer-events: none;
+        }
+        @keyframes gv-pill-shimmer {
+            0%   { left: -60%; }
+            55%  { left: 130%; }
+            100% { left: 130%; }
+        }
+
+        .gv-value-pill #cashOutValue,
+        .gv-value-pill #winLoggedValue {
+            position: relative;
+            z-index: 1;
+            font-family: 'Russo One', 'Poppins', sans-serif;
+            font-size: 2.1rem;
+            font-weight: 400; /* Russo One já é bold por design */
+            color: #FFFFFF;
+            letter-spacing: 0.06em;
+            line-height: 1;
+            -webkit-text-stroke: 2px #0D47A1;
+            paint-order: stroke fill;
+            text-shadow:
+                0 2px 0 #0D47A1,
+                0 3px 0 #0A3782,
+                0 4px 0 #0A3782,
+                0 5px 8px rgba(0, 0, 0, 0.4);
+            white-space: nowrap;
+        }
+        /* Sparkles nas laterais */
+        .gv-value-pill .gv-sparkle {
+            position: absolute;
+            z-index: 2;
+            color: #FFFFFF;
+            filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.9))
+                    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+            animation: gv-sparkle-twinkle 1.8s ease-in-out infinite;
+        }
+        .gv-value-pill .gv-sparkle--l { left: 14px; top: 50%; transform: translateY(-50%); }
+        .gv-value-pill .gv-sparkle--r { right: 14px; top: 50%; transform: translateY(-50%); animation-delay: 0.6s; }
+        @keyframes gv-sparkle-twinkle {
+            0%, 100% { opacity: 0.4; transform: translateY(-50%) scale(0.85) rotate(0deg); }
+            50%      { opacity: 1;   transform: translateY(-50%) scale(1.15) rotate(180deg); }
+        }
+
+        .gv-praise {
+            margin: 0 0 6px;
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #2E7D32;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            line-height: 1.25;
+        }
+        .gv-praise .gv-diamond {
+            color: #2E7D32;
+            display: inline-block;
+            margin: 0 4px;
+            transform: translateY(-1px);
+        }
+
+        .gv-subtitle {
+            margin: 4px 0 18px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #424242;
+            line-height: 1.35;
+            max-width: 320px;
+        }
+
+        .gv-perks {
+            list-style: none;
+            padding: 12px 14px;
+            margin: 0 0 22px;
+            border: 1.5px solid rgba(0, 0, 0, 0.08);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+        }
+        .gv-perks li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            text-align: left;
+            font-size: 0.78rem;
+            line-height: 1.3;
+            color: #424242;
+        }
+        .gv-perks li strong {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #212121;
+            text-transform: uppercase;
+            letter-spacing: 0.01em;
+            margin-bottom: 1px;
+        }
+        .gv-perks .gv-perk-icon {
+            flex-shrink: 0;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 2px;
+        }
+
+        .gv-cta {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 320px;
+            padding: 14px 18px;
+            border: none;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #00E676 0%, #00C853 100%);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-weight: 900;
+            font-size: 1.05rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: box-shadow 0.15s ease;
+            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+            box-shadow:
+                0 8px 18px rgba(0, 200, 83, 0.40),
+                inset 0 -5px 0 rgba(0, 0, 0, 0.18),
+                inset 0 3px 0 rgba(255, 255, 255, 0.25);
+            animation: gv-cta-pulse 2s ease-in-out infinite;
+            transform-origin: center center;
+            will-change: transform;
+        }
+        .gv-cta:hover {
+            animation-play-state: paused;
+            box-shadow:
+                0 12px 26px rgba(0, 200, 83, 0.55),
+                inset 0 -5px 0 rgba(0, 0, 0, 0.18),
+                inset 0 3px 0 rgba(255, 255, 255, 0.25);
+        }
+        .gv-cta svg { width: 22px; height: 22px; flex-shrink: 0; }
+
+        /* Pulse simples — cresce e diminui suave */
+        @keyframes gv-cta-pulse {
+            0%, 100% { transform: scale(1); }
+            50%      { transform: scale(1.05); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .gv-cta { animation: none; }
+        }
+
+        /* ============================================================
+           VARIANTES adicionais — usadas nos modais lose / win-real
+           ============================================================ */
+
+        /* Título em pílula azul 3D (lose modals) */
+        .gv-title-pill {
+            position: relative;
+            z-index: 2;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 12px 28px;
+            margin: 6px 0 16px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #1565C0 0%, #0D47A1 100%);
+            color: #FFFFFF;
+            font-family: 'Russo One', 'Poppins', sans-serif;
+            font-size: 1.05rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+            box-shadow:
+                0 6px 16px rgba(13, 71, 161, 0.4),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.2),
+                inset 0 3px 0 rgba(255, 255, 255, 0.18);
+        }
+        .gv-title-pill::before,
+        .gv-title-pill::after {
+            content: "";
+            width: 14px;
+            height: 14px;
+            background:
+                radial-gradient(ellipse 6px 3px at 30% 30%, #66BB6A 100%, transparent 0),
+                radial-gradient(ellipse 6px 3px at 70% 50%, #66BB6A 100%, transparent 0),
+                radial-gradient(ellipse 6px 3px at 30% 70%, #66BB6A 100%, transparent 0);
+        }
+
+        /* Subtítulo lose */
+        .gv-lose-subtitle {
+            margin: 4px 0 14px;
+            font-size: 0.95rem;
+            color: #424242;
+            font-weight: 600;
+            line-height: 1.35;
+            max-width: 360px;
+        }
+        .gv-lose-subtitle strong {
+            display: block;
+            margin-top: 4px;
+            color: #1565C0;
+            font-weight: 800;
+            font-size: 1rem;
+        }
+
+        .gv-lose-hint {
+            margin: 6px 0 18px;
+            font-size: 0.92rem;
+            color: #424242;
+            font-weight: 600;
+            line-height: 1.35;
+            max-width: 320px;
+        }
+        .gv-lose-hint strong {
+            display: block;
+            margin-top: 2px;
+            color: #1565C0;
+            font-weight: 800;
+        }
+
+        /* Bônus exclusivo box (lose modals) */
+        .gv-bonus-box {
+            position: relative;
+            width: 100%;
+            margin: 4px 0 16px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #FFFAEB 0%, #FFF1C2 100%);
+            border: 1.5px solid rgba(232, 168, 23, 0.35);
+        }
+        .gv-bonus-box-title {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin: 0 0 10px;
+            font-family: 'Russo One', 'Poppins', sans-serif;
+            font-size: 0.9rem;
+            color: #1565C0;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .gv-bonus-box-title::before,
+        .gv-bonus-box-title::after {
+            content: "★";
+            color: #1565C0;
+            font-size: 0.9rem;
+        }
+        .gv-bonus-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .gv-bonus-list li {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-align: left;
+        }
+        .gv-bonus-list .gv-bonus-icon {
+            flex-shrink: 0;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .gv-bonus-list .gv-bonus-text {
+            font-size: 0.78rem;
+            line-height: 1.3;
+            color: #424242;
+        }
+        .gv-bonus-list .gv-bonus-text strong {
+            display: block;
+            font-size: 0.9rem;
+            font-weight: 800;
+            color: #2E7D32;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+
+        /* Linha de 2 botões */
+        .gv-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+            max-width: 320px;
+            margin-bottom: 14px;
+        }
+        .gv-cta--secondary {
+            background: linear-gradient(180deg, #2c2f36 0%, #1a1d22 100%);
+            color: #FFFFFF;
+            box-shadow:
+                0 6px 14px rgba(0, 0, 0, 0.35),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.4),
+                inset 0 3px 0 rgba(255, 255, 255, 0.08);
+            animation: none;
+            text-shadow: none;
+        }
+        .gv-cta--secondary:hover {
+            box-shadow:
+                0 10px 22px rgba(0, 0, 0, 0.45),
+                inset 0 -4px 0 rgba(0, 0, 0, 0.4),
+                inset 0 3px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        /* Banner inferior (CTA secundário com bônus) */
+        .gv-bonus-banner {
+            position: relative;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #FFFAEB 0%, #FFF1C2 100%);
+            border: 1.5px solid rgba(232, 168, 23, 0.5);
+            text-align: left;
+            margin-top: 4px;
+        }
+        .gv-bonus-banner .gv-bonus-banner-icon {
+            flex-shrink: 0;
+            width: 44px;
+            height: 44px;
+        }
+        .gv-bonus-banner .gv-bonus-banner-text {
+            flex: 1;
+            font-size: 0.78rem;
+            color: #424242;
+            line-height: 1.3;
+        }
+        .gv-bonus-banner .gv-bonus-banner-text strong {
+            display: block;
+            color: #2E7D32;
+            font-size: 0.85rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+
+        /* Variante retangular da pílula do valor (real win) */
+        .gv-value-pill--rect {
+            border-radius: 18px;
+            padding: 18px 40px;
+            min-width: 220px;
+        }
+        .gv-value-pill--rect #winLoggedValue,
+        .gv-value-pill--rect #cashOutValue {
+            font-size: 2.6rem;
+        }
+
+        /* Single perk (trophy "Quer continuar..." do real win) */
+        .gv-single-perk {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 12px 16px;
+            margin: 0 0 18px;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #F1F8E9 0%, #E8F5E9 100%);
+            border: 1.5px solid rgba(46, 125, 50, 0.25);
+            justify-content: center;
+            text-align: center;
+        }
+        .gv-single-perk .gv-single-perk-icon {
+            flex-shrink: 0;
+            width: 44px;
+            height: 44px;
+        }
+        .gv-single-perk .gv-single-perk-text strong {
+            display: block;
+            font-family: 'Russo One', 'Poppins', sans-serif;
+            font-size: 0.9rem;
+            color: #1565C0;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+        .gv-single-perk .gv-single-perk-text span {
+            display: block;
+            font-size: 0.82rem;
+            color: #424242;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        @media (max-width: 480px) {
+            .gv-title { font-size: 1.55rem; }
+            .gv-value-pill { padding: 14px 44px; min-width: 200px; }
+            .gv-value-pill #cashOutValue,
+            .gv-value-pill #winLoggedValue { font-size: 1.75rem; }
+            .gv-card { padding: 18px 16px 22px; border-radius: 22px; }
+            .gv-logo { width: 130px; }
+            .gv-coin { width: 32px; height: 32px; }
+            .gv-coin::before { font-size: 18px; }
+            .gv-coin--tl { left: 4px; top: 110px; }
+            .gv-coin--tr { right: 4px; top: 150px; }
+            .gv-coin--br { right: 4px; bottom: 90px; }
+            .gv-coin--bl { left: 4px; bottom: 50px; }
+            .gv-perks { padding: 10px 12px; }
+            .gv-perks li { font-size: 0.74rem; }
+            .gv-cta { font-size: 0.95rem; padding: 12px 14px; }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Top Floating Bar in Game -->
+    <div id="ns-game-top-bar" style="position:fixed; top:12px; left:12px; right:12px; z-index:99999; display:flex; justify-content:space-between; align-items:center; pointer-events:none;">
+        <button onclick="window.location.href='/'" style="pointer-events:auto; background:rgba(10,18,12,0.85); backdrop-filter:blur(6px); border:1px solid #1f3624; color:#fff; font-family:'Poppins',sans-serif; font-weight:800; font-size:12px; padding:8px 14px; border-radius:20px; cursor:pointer; display:flex; align-items:center; gap:6px; box-shadow:0 4px 15px rgba(0,0,0,0.5);">
+            <span>←</span> INÍCIO
+        </button>
+        <div id="ns-game-balance-badge" style="pointer-events:auto; background:rgba(10,18,12,0.85); backdrop-filter:blur(6px); border:1px solid #00e87a; color:#00e87a; font-family:'Roboto Mono',monospace; font-weight:900; font-size:13px; padding:6px 14px; border-radius:20px; box-shadow:0 0 15px rgba(0,232,122,0.25);">
+            SALDO: <span id="ns-game-bal-val">R$ 50,00</span>
+        </div>
+    </div>
+    <script>
+        (function() {
+            function updateGameBal() {
+                if (window.NetSubwayState) {
+                    const el = document.getElementById('ns-game-bal-val');
+                    if (el) el.textContent = 'R$ ' + window.NetSubwayState.getBalance().toFixed(2).replace('.', ',');
+                }
+            }
+            updateGameBal();
+            window.addEventListener('ns-balance-changed', updateGameBal);
+        })();
+    </script>
+
+    <button id="sair" class="primary-button animate__animated animate__infinite animate__pulse" onclick="showCashOutModal()"><span data-i18n="demo_withdraw">Retirar</span> 🤑</button>
+    <script>
+        window.NOSW = true;
+        localStorage.removeItem("CharacterSettings")
+    </script>
+
+    <div id="message">
+        <h1 data-i18n="loading">Carregando</h1>
+        <h1 class="dot one">.</h1>
+        <h1 class="dot two">.</h1>
+        <h1 class="dot three">.</h1>
+    </div>
+    <script src="/presell/subway/js/loading.js"></script>
+
+    <div id="moneyOverlay" class="hud-hidden-until-start">
+        <span class="mo-rs">R$</span><span class="mo-val">0,00</span>
+    </div>
+
+    <div class="container-fill-meta" id="metaCard" style="display:none">
+        <div class="into-container-fill-meta">
+            <div class="meta-card">
+                <span data-i18n="hud_meta">🎯 META:</span>
+                <span class="meta-text">
+                    <span class="meta-sym">R$</span>
+                    <span class="meta"></span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+
+
+<!-- Modal de Encerrar Aposta — Redesign GV (Game Victory) -->
+<div id="cashOutModal" class="modal cashout-modal gv-active">
+    <div class="gv-card">
+        <span class="gv-coin gv-coin--tl"></span>
+        <span class="gv-coin gv-coin--tr"></span>
+        <span class="gv-coin gv-coin--br"></span>
+        <span class="gv-coin gv-coin--bl"></span>
+
+        <div class="gv-content">
+            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+
+            <h1 class="gv-title" data-i18n-html="demo_couldwin_title">Você poderia<br>ter ganho</h1>
+
+            <div class="gv-value-pill">
+                <svg class="gv-sparkle gv-sparkle--l" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.4 7.2L22 9.6l-7.6 2.4L12 24l-2.4-12L2 9.6l7.6-2.4L12 0z"/></svg>
+                <span id="cashOutValue">R$ 0,00</span>
+                <svg class="gv-sparkle gv-sparkle--r" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.4 7.2L22 9.6l-7.6 2.4L12 24l-2.4-12L2 9.6l7.6-2.4L12 0z"/></svg>
+            </div>
+
+            <p class="gv-praise" data-i18n-html="demo_couldwin_praise">
+                <span class="gv-diamond">✦</span>Parabéns! Suas habilidades<span class="gv-diamond">✦</span><br>
+                são impecáveis.
+            </p>
+            <p class="gv-subtitle" data-i18n="demo_couldwin_subtitle">
+                Você se destacou entre os melhores que tentaram a rodada grátis!
+            </p>
+
+            <ul class="gv-perks">
+                <li>
+                    <span class="gv-perk-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="#FFC107" stroke="#B8860B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                    </span>
+                    <div data-i18n-html="demo_couldwin_perk1">
+                        <strong>Que tal transformar</strong>
+                        essa chance em uma vitória real?<br>Eleve o desafio e jogue pra valer!
+                    </div>
+                </li>
+                <li>
+                    <span class="gv-perk-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="#42A5F5" stroke="#1565C0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect width="20" height="5" x="2" y="7"/><line x1="12" x2="12" y1="22" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+                    </span>
+                    <div data-i18n-html="demo_couldwin_perk2">
+                        <strong>Cadastre-se, deposite</strong>
+                        e libere seus ganhos direto no pix
+                    </div>
+                </li>
+                <li>
+                    <span class="gv-perk-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2E7D32" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                    </span>
+                    <div data-i18n-html="demo_couldwin_perk3">
+                        <strong>Milhares já estão lucrando.</strong>
+                        Falta só você!
+                    </div>
+                </li>
+            </ul>
+
+            <button class="gv-cta" onclick="cashOut()">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span data-i18n="create_account">Criar Conta</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Perda - Novo Design -->
+<!-- Modal de Perda (DEMO / DESLOGADO) — Redesign GV -->
+<div id="loseModal" class="modal lose-modal gv-active">
+    <div class="gv-card">
+        <span class="gv-coin gv-coin--tl"></span>
+        <span class="gv-coin gv-coin--tr"></span>
+        <span class="gv-coin gv-coin--br"></span>
+        <span class="gv-coin gv-coin--bl"></span>
+
+        <div class="gv-content">
+            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+
+            <div class="gv-title-pill" data-i18n="lose_title">Você estava quase lá!</div>
+
+            <p class="gv-lose-subtitle" data-i18n-html="lose_subtitle">
+                Faltou pouco para bater sua meta. Jogadores que tentam de novo têm
+                <strong>3x MAIS CHANCE DE LUCRAR!</strong>
+            </p>
+
+            <p class="gv-lose-hint" data-i18n-html="lose_hint">
+                Sua próxima corrida pode ser a que muda tudo.
+                <strong>Vai deixar passar?</strong>
+            </p>
+
+            <div class="gv-bonus-box">
+                <div class="gv-bonus-box-title" data-i18n="lose_bonus_title">Bônus Exclusivo</div>
+                <ul class="gv-bonus-list">
+                    <li>
+                        <span class="gv-bonus-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#8D6E63" stroke="#5D4037" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="20" height="6" rx="2"/><line x1="6" y1="9" x2="6" y2="15"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="18" y1="9" x2="18" y2="15"/></svg>
+                        </span>
+                        <div class="gv-bonus-text" data-i18n-html="lose_perk1">
+                            <strong>+ 3 Pranchas</strong>
+                            para impulsionar sua próxima jogada!
+                        </div>
+                    </li>
+                    <li>
+                        <span class="gv-bonus-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#EF5350" stroke="#C62828" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.29 1.51 4.04 3 5.5l7 7Z"/></svg>
+                        </span>
+                        <div class="gv-bonus-text" data-i18n-html="lose_perk2">
+                            <strong>+ 2 Vidas Extras</strong>
+                            para você ir ainda mais longe!
+                        </div>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="gv-actions">
+                <button class="gv-cta gv-cta--secondary" onclick="goHomeAndRegister()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="lose_back">Voltar ao Início</span>
+                </button>
+                <button class="gv-cta" onclick="goHomeAndRegister()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    <span data-i18n="win_play_again">Jogar Novamente</span>
+                </button>
+            </div>
+
+            <div class="gv-bonus-banner">
+                <svg class="gv-bonus-banner-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFC107" stroke="#B8860B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18"/><path d="M12 8V5a3 3 0 0 1 6 0"/><path d="M12 8V5a3 3 0 0 0-6 0"/></svg>
+                <div class="gv-bonus-banner-text" data-i18n-html="demo_lose_banner_register">
+                    <strong>Crie sua conta e ganhe</strong>
+                    3 Pranchas + 2 Vidas extras para sua próxima corrida!
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Vitória (USUÁRIO LOGADO) — Redesign GV -->
+<div id="winLoggedModal" class="modal cashout-modal gv-active">
+    <div class="gv-card">
+        <span class="gv-coin gv-coin--tl"></span>
+        <span class="gv-coin gv-coin--tr"></span>
+        <span class="gv-coin gv-coin--br"></span>
+        <span class="gv-coin gv-coin--bl"></span>
+
+        <div class="gv-content">
+            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+
+            <h1 class="gv-title" data-i18n="win_title">Você ganhou</h1>
+
+            <div class="gv-value-pill gv-value-pill--rect">
+                <svg class="gv-sparkle gv-sparkle--l" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.4 7.2L22 9.6l-7.6 2.4L12 24l-2.4-12L2 9.6l7.6-2.4L12 0z"/></svg>
+                <span id="winLoggedValue">R$ 0,00</span>
+                <svg class="gv-sparkle gv-sparkle--r" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.4 7.2L22 9.6l-7.6 2.4L12 24l-2.4-12L2 9.6l7.6-2.4L12 0z"/></svg>
+            </div>
+
+            <p class="gv-praise" data-i18n-html="win_praise">
+                <span class="gv-diamond">✦</span>Parabéns! Suas habilidades<span class="gv-diamond">✦</span><br>
+                são incríveis.
+            </p>
+            <p class="gv-subtitle" data-i18n="win_subtitle">
+                Você se destacou nessa partida com maestria!
+            </p>
+
+            <div class="gv-single-perk">
+                <span class="gv-single-perk-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="#FFC107" stroke="#B8860B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                </span>
+                <div class="gv-single-perk-text">
+                    <strong data-i18n="win_perk_strong">Quer continuar</strong>
+                    <span data-i18n="win_perk_rest">sua sequência de vitórias?</span>
+                </div>
+            </div>
+
+            <button class="gv-cta" onclick="goHomeAndBet()">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span data-i18n="win_play_again">Jogar Novamente</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Perda (REAL / LOGADO) — Redesign GV -->
+<div id="loseLoggedModal" class="modal lose-modal gv-active">
+    <div class="gv-card">
+        <span class="gv-coin gv-coin--tl"></span>
+        <span class="gv-coin gv-coin--tr"></span>
+        <span class="gv-coin gv-coin--br"></span>
+        <span class="gv-coin gv-coin--bl"></span>
+
+        <div class="gv-content">
+            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+
+            <div class="gv-title-pill" data-i18n="lose_title">Você estava quase lá!</div>
+
+            <p class="gv-lose-subtitle" data-i18n-html="lose_subtitle">
+                Faltou pouco para bater sua meta. Jogadores que tentam de novo têm
+                <strong>3x MAIS CHANCE DE LUCRAR!</strong>
+            </p>
+
+            <p class="gv-lose-hint" data-i18n-html="lose_hint">
+                Sua próxima corrida pode ser a que muda tudo.
+                <strong>Vai deixar passar?</strong>
+            </p>
+
+            <div class="gv-bonus-box">
+                <div class="gv-bonus-box-title" data-i18n="lose_bonus_title">Bônus Exclusivo</div>
+                <ul class="gv-bonus-list">
+                    <li>
+                        <span class="gv-bonus-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#8D6E63" stroke="#5D4037" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="20" height="6" rx="2"/><line x1="6" y1="9" x2="6" y2="15"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="18" y1="9" x2="18" y2="15"/></svg>
+                        </span>
+                        <div class="gv-bonus-text" data-i18n-html="lose_perk1">
+                            <strong>+ 3 Pranchas</strong>
+                            para impulsionar sua próxima jogada!
+                        </div>
+                    </li>
+                    <li>
+                        <span class="gv-bonus-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#EF5350" stroke="#C62828" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.29 1.51 4.04 3 5.5l7 7Z"/></svg>
+                        </span>
+                        <div class="gv-bonus-text" data-i18n-html="lose_perk2">
+                            <strong>+ 2 Vidas Extras</strong>
+                            para você ir ainda mais longe!
+                        </div>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="gv-actions">
+                <button class="gv-cta gv-cta--secondary" onclick="goHomeAndDeposit()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="lose_back">Voltar ao Início</span>
+                </button>
+                <button class="gv-cta" onclick="goHomeAndDeposit()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                    <span data-i18n="lose_deposit">Depositar Novamente</span>
+                </button>
+            </div>
+
+            <div class="gv-bonus-banner">
+                <svg class="gv-bonus-banner-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFC107" stroke="#B8860B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18"/><path d="M12 8V5a3 3 0 0 1 6 0"/><path d="M12 8V5a3 3 0 0 0-6 0"/></svg>
+                <div class="gv-bonus-banner-text" data-i18n-html="demo_lose_banner_deposit">
+                    <strong>Deposite agora e ganhe</strong>
+                    3 Pranchas + 2 Vidas extras para sua próxima corrida!
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cloudflare script removido para ambiente local -->
+<script>
+(function gateMoneyOverlay() {
+    let unlocked = false;
+    function unlock() {
+        if (unlocked) return;
+        unlocked = true;
+        const moneyOverlay = document.getElementById('moneyOverlay');
+        if (moneyOverlay) {
+            moneyOverlay.classList.remove('hud-hidden-until-start');
+        }
+        window.removeEventListener('touchstart', unlock, true);
+        window.removeEventListener('click', unlock, true);
+        window.removeEventListener('keydown', unlock, true);
+    }
+    window.addEventListener('touchstart', unlock, { capture: true, passive: true });
+    window.addEventListener('click', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+})();
+
+(function updateMoneyOverlay() {
+    const ov = document.getElementById('moneyOverlay');
+    if (!ov) return;
+    const valEl = ov.querySelector('.mo-val');
+    if (!valEl) return;
+
+    // Símbolo da moeda segue o clone (R$/€/$/£). Só o símbolo — o valor continua
+    // sendo calculado pelo jogo (window.acumulado).
+    try {
+        const sym = (window.gsymbol ? window.gsymbol() : 'R$');
+        const symEl = ov.querySelector('.mo-rs');
+        if (symEl) symEl.textContent = sym;
+        const metaSymEl = document.querySelector('#metaCard .meta-sym');
+        if (metaSymEl) metaSymEl.textContent = sym;
+    } catch (_) { /* nunca quebra o jogo se game-i18n não carregou */ }
+
+    function fmtMoney(n) {
+        // gmoney(decimal) respeita as casas da MOEDA do clone (CLP=0, resto=2)
+        // e o separador do locale; fallback = formato BR antigo.
+        try {
+            if (window.gmoney) return window.gmoney(Number(n) || 0, false);
+        } catch (_) {}
+        return (Number(n) || 0).toFixed(2).replace('.', ',');
+    }
+
+    setInterval(function () {
+        const acum = (typeof window.acumulado === 'number') ? window.acumulado : 0;
+        valEl.textContent = fmtMoney(acum);
+    }, 150);
+})();
+</script>
+</body>
+
+</html>
