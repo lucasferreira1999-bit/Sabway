@@ -6,7 +6,7 @@ Este projeto é uma réplica idêntica e 100% funcional da plataforma oficial **
 3. **Frontend Interativo Completo** (`js/state.js` e `js/main.js`) sincronizado em tempo real com o banco de dados e fallback transparente para localStorage.
 4. **Jogo 3D Subway Surfers Cash** (`presell/subway/index.html`) com debito de apostas, HUD em tempo real, resgate de lucros e persistência de saldo no banco de dados.
 5. **Repositório GitHub Oficial**: [https://github.com/lucasferreira1999-bit/Sabway](https://github.com/lucasferreira1999-bit/Sabway)
-6. **Hospedagem na Nuvem**: [https://dynamic-pulse-2fpvf6k.shipstatic.com/](https://dynamic-pulse-2fpvf6k.shipstatic.com/)
+6. **Hospedagem na Nuvem**: [https://orbital-link-n8mnx49.shipstatic.com/](https://orbital-link-n8mnx49.shipstatic.com/)
 
 ---
 
@@ -15,10 +15,10 @@ Este projeto é uma réplica idêntica e 100% funcional da plataforma oficial **
 O projeto está publicado e hospedado na nuvem, com CDN global, SSL ativo e sem senhas:
 
 * 📱 **Página Principal Net Subway (Clone Idêntico):**  
-  [https://dynamic-pulse-2fpvf6k.shipstatic.com/](https://dynamic-pulse-2fpvf6k.shipstatic.com/)
+  [https://orbital-link-n8mnx49.shipstatic.com/](https://orbital-link-n8mnx49.shipstatic.com/)
 
 * 🎮 **Jogo 3D Subway Surfers Cash (Acesso Direto ao Jogo):**  
-  [https://dynamic-pulse-2fpvf6k.shipstatic.com/presell/subway/index.html](https://dynamic-pulse-2fpvf6k.shipstatic.com/presell/subway/index.html)
+  [https://orbital-link-n8mnx49.shipstatic.com/presell/subway/index.html](https://orbital-link-n8mnx49.shipstatic.com/presell/subway/index.html)
 
 ---
 

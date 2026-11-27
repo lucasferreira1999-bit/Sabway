@@ -288,14 +288,36 @@
         }
 
         async function getData() {
-            const data = await fetchApi('/api/config/subway/demo')
+            let data = null;
+            try {
+                data = await fetchApi('/api/config/subway/demo');
+                if (!data) {
+                    data = await fetchApi('/api/config-subway-demo.json');
+                }
+            } catch (err) {
+                console.warn('Falha na chamada da API de config, utilizando fallback nativo.', err);
+            }
 
-            if (!data) {
-                // Idioma do clone via gt() (guardado); fallback PT se game-i18n não carregou.
-                var _t = (window.gt ? (window.gt('err_load_title') + '. ' + window.gt('err_unstable_msg')) : 'Erro ao carregar o jogo. Tente novamente.');
-                alert(_t)
-                location.href = '/'
-                return
+            // Fallback robusto e instantâneo: garante que o jogo SEMPRE inicializa
+            // em qualquer ambiente (GitHub Pages, ShipStatic, servidor local ou offline)
+            if (!data || !data.settings) {
+                console.log('Utilizando configuração local de alta compatibilidade do Subway Surfers');
+                data = {
+                    last_balance: { amount: 30, user_id: null },
+                    settings: {
+                        coin_rate: "1.75",
+                        meta_multiplier: "1.5",
+                        player_speed: "2.3",
+                        presell_player_speed: "2.3",
+                        speed_peak_time: "200",
+                        initial_speed: "12",
+                        final_speed: "20",
+                        coin_chance: "1",
+                        platform_locale: "pt-BR"
+                    },
+                    fake: true,
+                    user: null
+                };
             }
 
             // Idioma FRESCO do clone (banco -> API), ANTES do boot do bundle.
