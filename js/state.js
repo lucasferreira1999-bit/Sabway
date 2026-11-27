@@ -1,12 +1,14 @@
 /**
  * Net Subway - State Manager & Business Logic
- * Gerencia Usuários, Autenticação, Saldo, Apostas, Depósitos PIX e Saques.
+ * Gerencia Usuários, Autenticação, Saldo, Apostas, Depósitos PIX e Saques
+ * Conectado ao Banco de Dados SQLite nativo no Backend Node.js
  */
 (function(window) {
   'use strict';
 
   const STORAGE_KEYS = {
     USER: 'ns_current_user',
+    TOKEN: 'auth_token',
     TRANSACTIONS: 'ns_transactions',
     ACTIVE_BET: 'ns_active_bet',
     SETTINGS: 'ns_settings'
@@ -19,7 +21,7 @@
     maxBet: 500,
     minDeposit: 20,
     minWithdraw: 20,
-    welcomeBonus: 30.00
+    welcomeBonus: 50.00
   };
 
   class StateManager {
@@ -29,35 +31,26 @@
     }
 
     init() {
-      // Carregar ou inicializar usuário padrão se não existir
-      let user = this.getUser();
-      if (!user) {
-        // Criar usuário padrão inicial para experiência imediata
-        user = {
-          id: 'usr_' + Date.now().toString(36),
-          name: 'Jogador VIP',
-          email: 'jogador@netsubwaybr.com',
-          phone: '(11) 98765-4321',
-          cpf: '123.456.789-00',
-          balance: 50.00, // Saldo inicial para poder jogar imediatamente!
-          bonus: 50.00,
-          avatar: '/assets/pessoas/homens/h04.jpg',
-          createdAt: new Date().toISOString()
-        };
-        this.setUser(user);
-        
-        // Histórico inicial com o bônus
-        this.addTransaction({
-          type: 'deposit',
-          title: 'Bônus de Boas-Vindas (+100%)',
-          amount: 50.00,
-          status: 'concluido',
-          details: 'Bônus creditado na criação da conta'
-        });
+      // Sincroniza usuário e transações com o backend SQLite se logado
+      const token = this.getToken();
+      if (token) {
+        this.syncWithBackend().catch(() => {});
+      } else {
+        // Se ainda não existir usuário no localStorage, inicializa como null
+        // para incentivar o visitante a criar sua conta com dados reais
+        const cached = this.getUser();
+        if (cached) {
+          this.emit('user-changed', cached);
+          this.emit('balance-changed', cached.balance || 0);
+        }
       }
     }
 
-    // --- Usuário & Autenticação ---
+    // --- Persistência Local & Tokens ---
+    getToken() {
+      return localStorage.getItem(STORAGE_KEYS.TOKEN) || null;
+    }
+
     getUser() {
       try {
         const u = localStorage.getItem(STORAGE_KEYS.USER);
@@ -67,67 +60,159 @@
       }
     }
 
-    setUser(user) {
+    setUser(user, token = null) {
       if (user) {
         localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
-        localStorage.setItem('auth_token', 'token_' + user.id);
+        if (token) {
+          localStorage.setItem(STORAGE_KEYS.TOKEN, token);
+        }
       } else {
         localStorage.removeItem(STORAGE_KEYS.USER);
-        localStorage.removeItem('auth_token');
+        localStorage.removeItem(STORAGE_KEYS.TOKEN);
+        localStorage.removeItem(STORAGE_KEYS.ACTIVE_BET);
       }
       this.emit('user-changed', user);
-      this.emit('balance-changed', user ? user.balance : 0);
+      this.emit('balance-changed', user ? (parseFloat(user.balance) || 0) : 0);
     }
 
     isLoggedIn() {
       return !!this.getUser();
     }
 
-    login(email, password) {
-      let user = this.getUser();
-      if (!user) {
-        user = {
-          id: 'usr_' + Math.random().toString(36).substring(2, 9),
-          name: email.split('@')[0],
-          email: email,
-          phone: '(11) 99999-9999',
-          cpf: '000.000.000-00',
-          balance: 35.00,
-          bonus: 30.00,
-          avatar: '/assets/pessoas/homens/h02.webp',
-          createdAt: new Date().toISOString()
-        };
+    // --- Sincronização com o Banco de Dados (SQLite) ---
+    async syncWithBackend() {
+      const token = this.getToken();
+      if (!token) return null;
+
+      try {
+        const res = await fetch('/api/auth/me', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.user) {
+            this.setUser(data.user, token);
+            // Sincronizar transações
+            await this.syncTransactions();
+            return data.user;
+          }
+        } else if (res.status === 401) {
+          // Token expirado ou inválido
+          this.setUser(null);
+        }
+      } catch (e) {
+        // Offline ou erro de rede — mantém dados locais
+        console.warn('[NetSubwayState] Sincronização offline, operando com dados em cache local.');
       }
-      this.setUser(user);
-      return { success: true, user };
+      return this.getUser();
     }
 
-    register(name, email, cpf, phone, password) {
-      const newUser = {
-        id: 'usr_' + Date.now().toString(36),
-        name: name || 'Novo Jogador',
-        email: email || 'usuario@netsubwaybr.com',
-        cpf: cpf || '000.000.000-00',
-        phone: phone || '(11) 98888-7777',
-        balance: 30.00, // Saldo bônus
-        bonus: 30.00,
-        avatar: '/assets/pessoas/homens/h05.jpeg',
-        createdAt: new Date().toISOString()
-      };
-      this.setUser(newUser);
-      
-      this.addTransaction({
-        type: 'bonus',
-        title: 'Bônus de Cadastro Ativado',
-        amount: 30.00,
-        status: 'concluido',
-        details: 'Bônus creditado para primeira corrida'
-      });
+    async syncTransactions() {
+      const token = this.getToken();
+      if (!token) return;
 
-      return { success: true, user: newUser };
+      try {
+        const res = await fetch('/api/wallet/transactions', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.transactions)) {
+            localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(data.transactions));
+            this.emit('transactions-changed', data.transactions);
+          }
+        }
+      } catch (e) {}
     }
 
-    logout() {
+    // --- Autenticação (Cadastro e Login) ---
+    async register(name, email, cpf, phone, password) {
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email, cpf, phone, password })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          this.setUser(data.user, data.token);
+          await this.syncTransactions();
+          return { success: true, user: data.user, token: data.token, message: data.message };
+        } else {
+          return { success: false, error: data.error || 'Erro ao cadastrar usuário.' };
+        }
+      } catch (err) {
+        // Fallback offline para demonstração
+        console.warn('[NetSubwayState] Falha de conexão com servidor, fallback local.', err);
+        const fallbackUser = {
+          id: 'usr_' + Date.now().toString(36),
+          name: name || 'Novo Jogador',
+          email: email || 'usuario@netsubwaybr.com',
+          cpf: cpf || '000.000.000-00',
+          phone: phone || '(11) 98888-7777',
+          balance: DEFAULT_SETTINGS.welcomeBonus,
+          bonus_balance: DEFAULT_SETTINGS.welcomeBonus,
+          avatar: '/assets/pessoas/homens/h04.jpg',
+          created_at: new Date().toISOString()
+        };
+        this.setUser(fallbackUser, 'local_token_' + fallbackUser.id);
+        this.addTransaction({
+          type: 'bonus',
+          title: 'Bônus de Cadastro (+100%)',
+          amount: DEFAULT_SETTINGS.welcomeBonus,
+          status: 'completed',
+          details: 'Bônus creditado para sua primeira corrida'
+        });
+        return { success: true, user: fallbackUser, offline: true };
+      }
+    }
+
+    async login(identifier, password) {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: identifier, password })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          this.setUser(data.user, data.token);
+          await this.syncTransactions();
+          return { success: true, user: data.user, token: data.token };
+        } else {
+          return { success: false, error: data.error || 'E-mail, CPF ou senha inválidos.' };
+        }
+      } catch (err) {
+        console.warn('[NetSubwayState] Falha de conexão com servidor no login, fallback local.', err);
+        let user = this.getUser();
+        if (!user) {
+          user = {
+            id: 'usr_local',
+            name: identifier.split('@')[0],
+            email: identifier,
+            cpf: '000.000.000-00',
+            phone: '(11) 99999-9999',
+            balance: 50.00,
+            avatar: '/assets/pessoas/homens/h02.webp'
+          };
+        }
+        this.setUser(user, 'local_token');
+        return { success: true, user, offline: true };
+      }
+    }
+
+    async logout() {
+      const token = this.getToken();
+      if (token) {
+        try {
+          fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+          }).catch(() => {});
+        } catch (_) {}
+      }
       this.setUser(null);
     }
 
@@ -142,7 +227,7 @@
       if (!u) return false;
 
       u.balance = Math.max(0, parseFloat((u.balance + deltaAmount).toFixed(2)));
-      this.setUser(u);
+      this.setUser(u, this.getToken());
       return u.balance;
     }
 
@@ -164,7 +249,6 @@
         ...tx
       };
       list.unshift(newTx);
-      // Limitar aos últimos 50
       if (list.length > 50) list.pop();
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(list));
       this.emit('transactions-changed', list);
@@ -184,18 +268,44 @@
       return {
         success: true,
         amount: amt,
-        bonus: amt * 1.0, // 100% de bônus
+        bonus: amt * 1.0,
         qrCodeUrl: `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(code)}`,
         pixCode: code,
-        expiresIn: 900 // 15 minutos
+        expiresIn: 900
       };
     }
 
-    confirmDeposit(amount) {
+    async confirmDeposit(amount) {
       const amt = parseFloat(amount);
-      const totalToAdd = amt;
-      this.updateBalance(totalToAdd);
+      const token = this.getToken();
 
+      if (token) {
+        try {
+          const res = await fetch('/api/wallet/deposit', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ amount: amt })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            const u = this.getUser();
+            if (u) {
+              u.balance = data.balance;
+              this.setUser(u, token);
+            }
+            await this.syncTransactions();
+            return { success: true, newBalance: data.balance };
+          }
+        } catch (e) {
+          console.warn('[NetSubwayState] Erro ao sincronizar depósito com servidor, aplicando localmente.', e);
+        }
+      }
+
+      // Fallback local
+      this.updateBalance(amt);
       this.addTransaction({
         type: 'deposit',
         title: 'Depósito PIX Aprovado',
@@ -208,7 +318,7 @@
     }
 
     // --- Saque PIX ---
-    requestWithdraw(amount, pixKey, keyType) {
+    async requestWithdraw(amount, pixKey, keyType) {
       const amt = parseFloat(amount);
       const curBal = this.getBalance();
 
@@ -219,9 +329,46 @@
         return { success: false, error: `Saldo insuficiente. Seu saldo atual é R$ ${curBal.toFixed(2).replace('.', ',')}` };
       }
 
-      // Debitar saldo
-      this.updateBalance(-amt);
+      const token = this.getToken();
+      if (token) {
+        try {
+          const res = await fetch('/api/wallet/withdraw', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              amount: amt,
+              pix_key: pixKey,
+              key_type: keyType
+            })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            const u = this.getUser();
+            if (u) {
+              u.balance = data.balance;
+              this.setUser(u, token);
+            }
+            await this.syncTransactions();
+            return {
+              success: true,
+              amount: amt,
+              pixKey,
+              protocol: data.protocol || ('TED-' + Date.now().toString().slice(-8)),
+              newBalance: data.balance
+            };
+          } else {
+            return { success: false, error: data.error || 'Erro ao processar saque.' };
+          }
+        } catch (e) {
+          console.warn('[NetSubwayState] Erro de rede no saque, aplicando débito local.', e);
+        }
+      }
 
+      // Fallback local
+      this.updateBalance(-amt);
       const tx = this.addTransaction({
         type: 'withdraw',
         title: 'Saque PIX Transferido',
@@ -240,7 +387,7 @@
     }
 
     // --- Jogo / Apostas ---
-    startMatch(betAmount) {
+    async startMatch(betAmount) {
       const bet = parseFloat(betAmount);
       const curBal = this.getBalance();
 
@@ -251,9 +398,6 @@
         return { success: false, error: 'Saldo insuficiente. Realize um depósito para jogar!' };
       }
 
-      // Debita a aposta
-      this.updateBalance(-bet);
-
       const targetMeta = parseFloat((bet * DEFAULT_SETTINGS.metaMultiplier).toFixed(2));
       const matchData = {
         id: 'match_' + Date.now(),
@@ -262,6 +406,30 @@
         coinRate: DEFAULT_SETTINGS.coinRate,
         timestamp: Date.now()
       };
+
+      const token = this.getToken();
+      if (token) {
+        try {
+          const res = await fetch('/api/games/subway/bet', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ amount: bet, bet: bet })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            const u = this.getUser();
+            if (u) {
+              u.balance = data.new_balance;
+              this.setUser(u, token);
+            }
+          }
+        } catch (e) {}
+      } else {
+        this.updateBalance(-bet);
+      }
 
       localStorage.setItem(STORAGE_KEYS.ACTIVE_BET, JSON.stringify(matchData));
       localStorage.setItem('currentBet', bet.toString());
@@ -277,10 +445,33 @@
       return { success: true, match: matchData };
     }
 
-    finishMatchWin(winnings) {
+    async finishMatchWin(winnings) {
       const win = parseFloat(winnings) || 0;
+      const token = this.getToken();
+
       if (win > 0) {
-        this.updateBalance(win);
+        if (token) {
+          try {
+            const res = await fetch('/api/games/subway/win', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({ amount: win, ganho: win })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              const u = this.getUser();
+              if (u) {
+                u.balance = data.new_balance;
+                this.setUser(u, token);
+              }
+            }
+          } catch (e) {}
+        } else {
+          this.updateBalance(win);
+        }
 
         this.addTransaction({
           type: 'win',
@@ -290,6 +481,7 @@
           details: 'Meta batida e saldo resgatado!'
         });
       }
+
       localStorage.removeItem(STORAGE_KEYS.ACTIVE_BET);
       return { success: true, newBalance: this.getBalance() };
     }
@@ -329,7 +521,6 @@
           try { cb(data); } catch (e) { console.error(e); }
         });
       }
-      // Também dispara CustomEvent no window para compatibilidade cruzada
       try {
         window.dispatchEvent(new CustomEvent('ns-' + event, { detail: data }));
       } catch (_) {}

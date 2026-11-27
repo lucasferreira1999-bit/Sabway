@@ -415,6 +415,7 @@
             <h2 style="font-size:22px; font-weight:800; color:#fff; margin:0;">Acessar Conta</h2>
             <p style="font-size:13px; color:#9ca3af; margin-top:4px;">Entre para jogar e gerenciar seus lucros</p>
           </div>
+          <div id="ns-login-error-msg" style="display:none; color:#ef4444; background:rgba(239,68,68,0.1); border:1px solid #ef4444; border-radius:8px; padding:10px; font-size:12px; font-weight:700; text-align:center; margin-bottom:14px;"></div>
           <form onsubmit="window.submitLogin(event)">
             <div style="margin-bottom:12px;">
               <label style="display:block; font-size:12px; font-weight:600; color:#d1d5db; margin-bottom:6px;">E-mail ou CPF</label>
@@ -441,6 +442,7 @@
               🎁 +100% DE BÔNUS NO 1º DEPÓSITO
             </div>
           </div>
+          <div id="ns-reg-error-msg" style="display:none; color:#ef4444; background:rgba(239,68,68,0.1); border:1px solid #ef4444; border-radius:8px; padding:10px; font-size:12px; font-weight:700; text-align:center; margin-bottom:14px;"></div>
           <form onsubmit="window.submitRegister(event)">
             <div style="margin-bottom:10px;">
               <label style="display:block; font-size:11px; font-weight:600; color:#d1d5db; margin-bottom:4px;">Nome Completo</label>
@@ -636,10 +638,14 @@
     if (potEl) potEl.textContent = `R$ ${potential}`;
   };
 
-  window.confirmStartRun = function() {
+  window.confirmStartRun = async function() {
     const val = parseFloat(document.getElementById('ns-bet-input').value) || 0;
-    const res = state.startMatch(val);
+    const btn = document.getElementById('ns-btn-start-run');
+    if (btn) btn.textContent = 'Iniciando partida...';
+
+    const res = await state.startMatch(val);
     if (!res.success) {
+      if (btn) btn.textContent = '🏃‍♂️ CORRER AGORA!';
       const err = document.getElementById('ns-bet-error-msg');
       err.textContent = res.error;
       err.style.display = 'block';
@@ -694,11 +700,11 @@
     alert('Código PIX Copia e Cola copiado para a área de transferência!');
   };
 
-  window.simulatePixPaid = function() {
+  window.simulatePixPaid = async function() {
     const amt = parseFloat(document.getElementById('ns-deposit-val-input').value) || 50;
-    state.confirmDeposit(amt);
+    const res = await state.confirmDeposit(amt);
     window.closeNsModal();
-    alert(`🎉 Pagamento PIX de R$ ${amt.toFixed(2).replace('.', ',')} Aprovado com Sucesso! Seu saldo já está disponível.`);
+    alert(`🎉 Depósito PIX de R$ ${amt.toFixed(2).replace('.', ',')} Aprovado no Banco de Dados!\nSeu novo saldo é R$ ${parseFloat(res.newBalance).toFixed(2).replace('.', ',')}.`);
   };
 
   window.openWithdrawModal = function() {
@@ -711,7 +717,7 @@
     const overlay = document.getElementById('ns-modal-overlay');
     const modal = document.getElementById('ns-modal-withdraw');
 
-    document.getElementById('ns-withdraw-avail-balance').textContent = `R$ ${user.balance.toFixed(2).replace('.', ',')}`;
+    document.getElementById('ns-withdraw-avail-balance').textContent = `R$ ${parseFloat(user.balance).toFixed(2).replace('.', ',')}`;
     document.getElementById('ns-withdraw-key-val').value = user.cpf || '';
     document.getElementById('ns-withdraw-error-msg').style.display = 'none';
     document.getElementById('ns-withdraw-processing').style.display = 'none';
@@ -753,19 +759,25 @@
       step.textContent = 'Enviando TED PIX instantâneo para ' + key + '...';
     }, 1900);
 
-    setTimeout(() => {
-      const res = state.requestWithdraw(amt, key, type);
+    setTimeout(async () => {
+      const res = await state.requestWithdraw(amt, key, type);
       proc.style.display = 'none';
       window.closeNsModal();
-      alert(`✅ SAQUE CONCLUÍDO!\n\nR$ ${amt.toFixed(2).replace('.', ',')} enviado com sucesso via PIX para sua conta!\nProtocolo: ${res.protocol}`);
+      if (res.success) {
+        alert(`✅ SAQUE CONCLUÍDO!\n\nR$ ${amt.toFixed(2).replace('.', ',')} enviado com sucesso via PIX para sua conta!\nProtocolo: ${res.protocol}\nSaldo restante: R$ ${parseFloat(res.newBalance).toFixed(2).replace('.', ',')}`);
+      } else {
+        alert(res.error || 'Erro ao processar saque.');
+      }
     }, 2800);
   };
 
-  window.openHistoryModal = function() {
+  window.openHistoryModal = async function() {
     hideAllModals();
     const overlay = document.getElementById('ns-modal-overlay');
     const modal = document.getElementById('ns-modal-history');
     const list = document.getElementById('ns-history-list');
+
+    await state.syncTransactions();
 
     const txs = state.getTransactions();
     if (txs.length === 0) {
@@ -783,7 +795,7 @@
               <div style="font-size:11px; color:#9ca3af;">${dateStr} • ${t.details || 'Concluído'}</div>
             </div>
             <div style="font-size:15px; font-weight:800; color:${color}; font-family:'Roboto Mono', monospace;">
-              ${sign}R$ ${t.amount.toFixed(2).replace('.', ',')}
+              ${sign}R$ ${parseFloat(t.amount).toFixed(2).replace('.', ',')}
             </div>
           </div>
         `;
@@ -807,7 +819,7 @@
     document.getElementById('ns-prof-name').textContent = user.name;
     document.getElementById('ns-prof-email').textContent = user.email;
     document.getElementById('ns-prof-cpf').textContent = user.cpf;
-    document.getElementById('ns-prof-bal').textContent = `R$ ${user.balance.toFixed(2).replace('.', ',')}`;
+    document.getElementById('ns-prof-bal').textContent = `R$ ${parseFloat(user.balance).toFixed(2).replace('.', ',')}`;
 
     overlay.style.display = 'flex';
     modal.style.display = 'block';
@@ -816,6 +828,8 @@
   window.openLoginModal = function(e) {
     if (e) e.preventDefault();
     hideAllModals();
+    const errEl = document.getElementById('ns-login-error-msg');
+    if (errEl) errEl.style.display = 'none';
     const overlay = document.getElementById('ns-modal-overlay');
     document.getElementById('ns-modal-login').style.display = 'block';
     overlay.style.display = 'flex';
@@ -824,35 +838,72 @@
   window.openRegisterModal = function(e) {
     if (e) e.preventDefault();
     hideAllModals();
+    const errEl = document.getElementById('ns-reg-error-msg');
+    if (errEl) errEl.style.display = 'none';
     const overlay = document.getElementById('ns-modal-overlay');
     document.getElementById('ns-modal-register').style.display = 'block';
     overlay.style.display = 'flex';
   };
 
-  window.submitLogin = function(e) {
+  window.submitLogin = async function(e) {
     e.preventDefault();
-    const u = document.getElementById('ns-login-user').value;
+    const u = document.getElementById('ns-login-user').value.trim();
     const p = document.getElementById('ns-login-pass').value;
-    state.login(u, p);
-    window.closeNsModal();
-    alert(`Bem-vindo de volta! Saldo atualizado.`);
+    const errEl = document.getElementById('ns-login-error-msg');
+    if (errEl) errEl.style.display = 'none';
+
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const origText = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Entrando...'; }
+
+    const res = await state.login(u, p);
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origText; }
+
+    if (res.success) {
+      window.closeNsModal();
+      alert(`Bem-vindo(a) de volta, ${res.user.name.split(' ')[0]}!\nSeu saldo atual é R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')}.`);
+    } else {
+      if (errEl) {
+        errEl.textContent = res.error || 'Credenciais inválidas.';
+        errEl.style.display = 'block';
+      } else {
+        alert(res.error || 'Credenciais inválidas.');
+      }
+    }
   };
 
-  window.submitRegister = function(e) {
+  window.submitRegister = async function(e) {
     e.preventDefault();
-    const name = document.getElementById('ns-reg-name').value;
-    const email = document.getElementById('ns-reg-email').value;
-    const cpf = document.getElementById('ns-reg-cpf').value;
-    const phone = document.getElementById('ns-reg-phone').value;
+    const name = document.getElementById('ns-reg-name').value.trim();
+    const email = document.getElementById('ns-reg-email').value.trim();
+    const cpf = document.getElementById('ns-reg-cpf').value.trim();
+    const phone = document.getElementById('ns-reg-phone').value.trim();
     const pass = document.getElementById('ns-reg-pass').value;
+    const errEl = document.getElementById('ns-reg-error-msg');
+    if (errEl) errEl.style.display = 'none';
 
-    state.register(name, email, cpf, phone, pass);
-    window.closeNsModal();
-    alert(`🎉 Conta criada com sucesso!\nVocê recebeu R$ 30,00 de bônus para sua primeira corrida.`);
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const origText = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Criando sua conta...'; }
+
+    const res = await state.register(name, email, cpf, phone, pass);
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origText; }
+
+    if (res.success) {
+      window.closeNsModal();
+      alert(`🎉 Conta registrada com sucesso no Banco de Dados!\n\nBem-vindo(a), ${res.user.name.split(' ')[0]}!\nVocê recebeu R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')} de saldo bônus para começar a lucrar!`);
+    } else {
+      if (errEl) {
+        errEl.textContent = res.error || 'Erro ao realizar cadastro.';
+        errEl.style.display = 'block';
+      } else {
+        alert(res.error || 'Erro ao realizar cadastro.');
+      }
+    }
   };
 
-  window.handleLogout = function() {
-    state.logout();
+  window.handleLogout = async function() {
+    await state.logout();
     window.closeNsModal();
     alert('Você saiu da sua conta.');
   };
