@@ -139,6 +139,16 @@ fbq('track', 'PageView', {}, {eventID: "subway:pv:5fe75ca4:1795601781"});
 <link rel="modulepreload" as="script" crossorigin="" href="/build/assets/backendApi-DrI2M_HW.js"><link rel="modulepreload" as="script" crossorigin="" href="/build/assets/vendor-BtOSNm_Q.js"><link rel="modulepreload" as="script" crossorigin="" href="/build/assets/ChatbotWidget-DxF4NtNA.js"><link rel="stylesheet" crossorigin="" href="/build/assets/ChatbotWidget-DxfDPTCm.css"><script>
   window.handlePlayNowClick = function(e) {
     if (e && e.preventDefault) e.preventDefault();
+    try {
+      const rawUser = localStorage.getItem('ns_user') || localStorage.getItem('user');
+      const u = rawUser ? JSON.parse(rawUser) : null;
+      if (u && (u.isLogged || u.logged || u.token)) {
+        if (typeof window.openBetModal === 'function') return window.openBetModal(e);
+        const bm = document.getElementById('betModal');
+        const bo = document.getElementById('betModalOverlay') || document.getElementById('ns-modal-overlay');
+        if (bm) { bm.style.display = 'flex'; if (bo) bo.style.display = 'flex'; return; }
+      }
+    } catch(err){}
     if (typeof window.openRegisterModal === 'function') {
       window.openRegisterModal(e);
     } else {

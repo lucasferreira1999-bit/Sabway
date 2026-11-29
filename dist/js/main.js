@@ -13,64 +13,182 @@
   function initHeaderAndNav() {
     renderUserHeader();
     bindActionButtons();
+    checkUrlAndStorageActions();
   }
 
-  // Renderiza o cabeçalho dinamicamente de acordo com o estado do usuário
+  // Sistema de Notificações Toast Moderno (Substitui alerts invasivos)
+  window.nsToast = function(title, message = '', type = 'success') {
+    let container = document.getElementById('ns-toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'ns-toast-container';
+      container.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:99999999; display:flex; flex-direction:column; gap:8px; pointer-events:none; width:92%; max-width:400px;';
+      document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    const isSuccess = type === 'success';
+    const isError = type === 'error';
+    const accentColor = isSuccess ? '#00e87a' : (isError ? '#ef4444' : '#3b82f6');
+    const icon = isSuccess ? '✓' : (isError ? '✕' : 'ℹ');
+
+    toast.style.cssText = `
+      background: rgba(14, 23, 16, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid ${accentColor};
+      border-radius: 14px;
+      padding: 12px 16px;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.7), 0 0 18px ${isSuccess ? 'rgba(0,232,122,0.3)' : 'rgba(239,68,68,0.3)'};
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+      transform: translateY(-20px) scale(0.94);
+      opacity: 0;
+      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      font-family: 'Poppins', sans-serif;
+    `;
+
+    toast.innerHTML = `
+      <div style="width:30px; height:30px; min-width:30px; border-radius:50%; background:${accentColor}; color:#051408; font-weight:900; font-size:15px; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px ${accentColor};">${icon}</div>
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:13px; font-weight:800; color:#fff; line-height:1.2;">${title}</div>
+        ${message ? `<div style="font-size:11px; color:#d1d5db; margin-top:3px; line-height:1.3;">${message}</div>` : ''}
+      </div>
+    `;
+
+    container.appendChild(toast);
+    requestAnimationFrame(() => {
+      toast.style.transform = 'translateY(0) scale(1)';
+      toast.style.opacity = '1';
+    });
+
+    setTimeout(() => {
+      toast.style.transform = 'translateY(-20px) scale(0.94)';
+      toast.style.opacity = '0';
+      setTimeout(() => toast.remove(), 350);
+    }, 4000);
+  };
+
+  // Efeitos sonoros Web Audio API sutis (sem depender de assets externos)
+  window.playUiSound = function(type = 'click') {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!window.__nsAudioCtx) window.__nsAudioCtx = new AudioCtx();
+      const ctx = window.__nsAudioCtx;
+      if (ctx.state === 'suspended') ctx.resume();
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      const now = ctx.currentTime;
+      if (type === 'click') {
+        osc.frequency.setValueAtTime(540, now);
+        osc.frequency.exponentialRampToValueAtTime(800, now + 0.04);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.start(now);
+        osc.stop(now + 0.04);
+      } else if (type === 'coin') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(659.25, now); // E5
+        osc.frequency.setValueAtTime(987.77, now + 0.08); // B5
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.start(now);
+        osc.stop(now + 0.28);
+      }
+    } catch (_) {}
+  };
+
+  // Alternar visibilidade de senha
+  window.togglePassVisibility = function(inputId, btnEl) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    if (input.type === 'password') {
+      input.type = 'text';
+      if (btnEl) btnEl.textContent = '🔒';
+    } else {
+      input.type = 'password';
+      if (btnEl) btnEl.textContent = '👁';
+    }
+  };
+
+  // Renderiza o cabeçalho dinamicamente de acordo com o estado do usuário (Desktop e Mobile)
   function renderUserHeader() {
     const user = state.getUser();
-    const authContainer = document.querySelector('.header-actions, .nav-actions') || 
-                          document.querySelector('header .flex.items-center.gap-2') ||
-                          document.querySelector('header');
 
-    // Seletor para os botões ENTRAR e CRIAR CONTA no topo
-    const entrarBtn = Array.from(document.querySelectorAll('button, a')).find(b => b.textContent.trim().toUpperCase() === 'ENTRAR');
-    const criarBtn = Array.from(document.querySelectorAll('button, a')).find(b => b.textContent.trim().toUpperCase() === 'CRIAR CONTA');
-
-    // Remover barra de usuário anterior se existir
-    const existingBar = document.getElementById('ns-user-header-bar');
-    if (existingBar) existingBar.remove();
+    // Selecionar todos os botões ENTRAR e CRIAR CONTA (desktop e mobile)
+    const authButtons = document.querySelectorAll('.auth-btn, .mobile-auth-btn, .login-btn, .register-btn, .mobile-login-btn, .mobile-register-btn');
+    
+    // Remover barras de usuário existentes
+    document.querySelectorAll('.ns-user-header-bar').forEach(el => el.remove());
 
     if (user) {
-      if (entrarBtn) entrarBtn.style.display = 'none';
-      if (criarBtn) criarBtn.style.display = 'none';
+      authButtons.forEach(btn => btn.style.display = 'none');
 
-      const userBar = document.createElement('div');
-      userBar.id = 'ns-user-header-bar';
-      userBar.style.cssText = 'display:flex; align-items:center; gap:10px; margin-left:auto;';
-      userBar.innerHTML = `
-        <div id="ns-balance-pill" onclick="window.openDepositModal()" style="display:flex; align-items:center; gap:6px; background:#0d1c11; border:1px solid #00e87a; padding:6px 12px; border-radius:20px; cursor:pointer; box-shadow:0 0 12px rgba(0,232,122,0.2);">
-          <span style="font-size:12px; color:#00e87a; font-weight:700;">SALDO:</span>
-          <span id="ns-header-balance-val" style="font-size:14px; color:#fff; font-weight:800; font-family:'Roboto Mono', monospace;">R$ ${user.balance.toFixed(2).replace('.', ',')}</span>
-          <span style="background:#00e87a; color:#051408; font-weight:900; font-size:13px; width:18px; height:18px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin-left:2px;">+</span>
-        </div>
-        <button onclick="window.openWithdrawModal()" style="background:#132016; border:1px solid #233e28; color:#00e87a; font-size:12px; font-weight:700; padding:7px 12px; border-radius:10px; cursor:pointer; transition:all 0.2s;">
-          SACAR
-        </button>
-        <div onclick="window.openProfileModal()" style="display:flex; align-items:center; gap:6px; cursor:pointer; padding:4px 8px; border-radius:10px; background:rgba(255,255,255,0.05);">
-          <img src="${user.avatar || '/assets/pessoas/homens/h04.jpg'}" style="width:28px; height:28px; border-radius:50%; border:1px solid #00e87a; object-fit:cover;">
-          <span style="font-size:12px; font-weight:700; color:#fff; max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${user.name.split(' ')[0]}</span>
-        </div>
-      `;
+      // 1. Barra Desktop
+      const desktopContainer = document.querySelector('.auth-buttons, .nb-auth-actions:not(.nb-auth-actions--mobile)') ||
+                               document.querySelector('.hidden.lg\\:flex');
+      if (desktopContainer) {
+        const desktopBar = document.createElement('div');
+        desktopBar.className = 'ns-user-header-bar ns-user-header-desktop';
+        desktopBar.style.cssText = 'display:flex; align-items:center; gap:10px; margin-left:auto;';
+        desktopBar.innerHTML = `
+          <div id="ns-balance-pill" onclick="window.openDepositModal()" style="display:flex; align-items:center; gap:6px; background:#0d1c11; border:1px solid #00e87a; padding:6px 14px; border-radius:20px; cursor:pointer; box-shadow:0 0 14px rgba(0,232,122,0.25); transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='scale(1)'">
+            <span style="font-size:11px; color:#00e87a; font-weight:800; letter-spacing:0.5px;">SALDO:</span>
+            <span class="ns-header-balance-val" style="font-size:14px; color:#fff; font-weight:900; font-family:'Roboto Mono', monospace;">R$ ${user.balance.toFixed(2).replace('.', ',')}</span>
+            <span style="background:#00e87a; color:#051408; font-weight:900; font-size:13px; width:18px; height:18px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin-left:2px;">+</span>
+          </div>
+          <button onclick="window.openWithdrawModal()" style="background:#132016; border:1px solid #233e28; color:#00e87a; font-size:12px; font-weight:800; padding:7px 14px; border-radius:10px; cursor:pointer; transition:all 0.2s;" onmouseover="this.style.borderColor='#00e87a'" onmouseout="this.style.borderColor='#233e28'">
+            SACAR
+          </button>
+          <div onclick="window.openProfileModal()" style="display:flex; align-items:center; gap:7px; cursor:pointer; padding:4px 10px; border-radius:12px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); transition:all 0.2s;">
+            <img src="${user.avatar || '/assets/pessoas/homens/h04.jpg'}" style="width:28px; height:28px; border-radius:50%; border:1.5px solid #00e87a; object-fit:cover;">
+            <span style="font-size:12px; font-weight:700; color:#fff; max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${user.name.split(' ')[0]}</span>
+          </div>
+        `;
+        desktopContainer.appendChild(desktopBar);
+      }
 
-      if (entrarBtn && entrarBtn.parentElement) {
-        entrarBtn.parentElement.appendChild(userBar);
-      } else if (authContainer) {
-        authContainer.appendChild(userBar);
+      // 2. Barra Mobile
+      const mobileContainer = document.querySelector('.nb-auth-actions--mobile') ||
+                             document.querySelector('.lg\\:hidden');
+      if (mobileContainer) {
+        const mobileBar = document.createElement('div');
+        mobileBar.className = 'ns-user-header-bar ns-user-header-mobile';
+        mobileBar.style.cssText = 'display:flex; align-items:center; gap:8px; margin-left:auto;';
+        mobileBar.innerHTML = `
+          <div onclick="window.openDepositModal()" style="display:flex; align-items:center; gap:5px; background:#0d1c11; border:1px solid #00e87a; padding:5px 10px; border-radius:18px; cursor:pointer; box-shadow:0 0 10px rgba(0,232,122,0.2);">
+            <span class="ns-header-balance-val" style="font-size:13px; color:#fff; font-weight:900; font-family:'Roboto Mono', monospace;">R$ ${user.balance.toFixed(2).replace('.', ',')}</span>
+            <span style="background:#00e87a; color:#051408; font-weight:900; font-size:11px; width:16px; height:16px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; line-height:1;">+</span>
+          </div>
+          <div onclick="window.openProfileModal()" style="cursor:pointer; display:flex; align-items:center;">
+            <img src="${user.avatar || '/assets/pessoas/homens/h04.jpg'}" style="width:30px; height:30px; border-radius:50%; border:2px solid #00e87a; object-fit:cover;">
+          </div>
+        `;
+        mobileContainer.appendChild(mobileBar);
       }
     } else {
-      if (entrarBtn) entrarBtn.style.display = 'inline-block';
-      if (criarBtn) criarBtn.style.display = 'inline-block';
+      authButtons.forEach(btn => btn.style.display = '');
     }
   }
 
   // Atualizar saldo visual no header e outros lugares
   state.on('balance-changed', (bal) => {
-    const el = document.getElementById('ns-header-balance-val');
-    if (el) el.textContent = `R$ ${parseFloat(bal).toFixed(2).replace('.', ',')}`;
+    const formatted = `R$ ${parseFloat(bal).toFixed(2).replace('.', ',')}`;
+    document.querySelectorAll('.ns-header-balance-val').forEach(el => el.textContent = formatted);
     const modalBal = document.getElementById('ns-bet-current-balance');
-    if (modalBal) modalBal.textContent = `R$ ${parseFloat(bal).toFixed(2).replace('.', ',')}`;
+    if (modalBal) modalBal.textContent = formatted;
     const withdrawBal = document.getElementById('ns-withdraw-avail-balance');
-    if (withdrawBal) withdrawBal.textContent = `R$ ${parseFloat(bal).toFixed(2).replace('.', ',')}`;
+    if (withdrawBal) withdrawBal.textContent = formatted;
+    const profBal = document.getElementById('ns-prof-bal');
+    if (profBal) profBal.textContent = formatted;
   });
 
   state.on('user-changed', () => {
@@ -423,7 +541,10 @@
             </div>
             <div style="margin-bottom:18px;">
               <label style="display:block; font-size:12px; font-weight:600; color:#d1d5db; margin-bottom:6px;">Senha</label>
-              <input type="password" id="ns-login-pass" required placeholder="••••••••" class="ns-input">
+              <div style="position:relative;">
+                <input type="password" id="ns-login-pass" required placeholder="••••••••" class="ns-input" style="padding-right:42px;">
+                <button type="button" onclick="window.togglePassVisibility('ns-login-pass', this)" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; color:#9ca3af; cursor:pointer; font-size:16px; padding:4px;">👁</button>
+              </div>
             </div>
             <button type="submit" class="ns-btn-submit">ENTRAR</button>
           </form>
@@ -464,7 +585,10 @@
             </div>
             <div style="margin-bottom:16px;">
               <label style="display:block; font-size:11px; font-weight:600; color:#d1d5db; margin-bottom:4px;">Senha de Acesso</label>
-              <input type="password" id="ns-reg-pass" required placeholder="Crie sua senha" class="ns-input">
+              <div style="position:relative;">
+                <input type="password" id="ns-reg-pass" required placeholder="Crie sua senha" class="ns-input" style="padding-right:42px;">
+                <button type="button" onclick="window.togglePassVisibility('ns-reg-pass', this)" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; color:#9ca3af; cursor:pointer; font-size:16px; padding:4px;">👁</button>
+              </div>
             </div>
             <button type="submit" class="ns-btn-submit">CRIAR CONTA E COMEÇAR</button>
           </form>
@@ -477,6 +601,7 @@
     `;
     document.body.appendChild(container);
     injectModalStyles();
+    applyInputMasks();
   }
 
   function injectModalStyles() {
@@ -593,8 +718,10 @@
   // --- 7. Funções Globais de Controle de Modais ---
 
   window.closeNsModal = function() {
+    playUiSound('click');
     const overlay = document.getElementById('ns-modal-overlay');
     if (overlay) overlay.style.display = 'none';
+    hideAllModals();
   };
 
   function hideAllModals() {
@@ -606,6 +733,7 @@
   }
 
   window.openBetModal = function() {
+    playUiSound('click');
     const user = state.getUser();
     if (!user) {
       window.openRegisterModal();
@@ -666,6 +794,13 @@
   };
 
   window.openDepositModal = function() {
+    playUiSound('click');
+    const user = state.getUser();
+    if (!user) {
+      nsToast('Crie sua Conta Primeiro', 'Cadastre-se para depositar e receber +100% de bônus!', 'info');
+      window.openRegisterModal();
+      return;
+    }
     hideAllModals();
     const overlay = document.getElementById('ns-modal-overlay');
     const modal = document.getElementById('ns-modal-deposit');
@@ -675,16 +810,18 @@
   };
 
   window.selectDepositPreset = function(val) {
+    playUiSound('click');
     document.querySelectorAll('.ns-dep-preset-btn').forEach(b => b.classList.remove('ns-dep-active'));
     if (event && event.target) event.target.classList.add('ns-dep-active');
     document.getElementById('ns-deposit-val-input').value = val;
   };
 
   window.handleGeneratePix = function() {
+    playUiSound('click');
     const amt = parseFloat(document.getElementById('ns-deposit-val-input').value) || 0;
     const res = state.createDeposit(amt);
     if (!res.success) {
-      alert(res.error);
+      nsToast('Valor Inválido', res.error, 'error');
       return;
     }
 
@@ -694,17 +831,35 @@
   };
 
   window.copyPixCode = function() {
+    playUiSound('click');
     const input = document.getElementById('ns-pix-copy-input');
     input.select();
-    navigator.clipboard.writeText(input.value);
-    alert('Código PIX Copia e Cola copiado para a área de transferência!');
+    navigator.clipboard.writeText(input.value).catch(() => {
+      document.execCommand('copy');
+    });
+    const copyBtn = document.getElementById('ns-btn-copy-pix');
+    if (copyBtn) {
+      const old = copyBtn.textContent;
+      copyBtn.textContent = '✓ Código Copiado!';
+      copyBtn.style.background = '#00c868';
+      setTimeout(() => {
+        copyBtn.textContent = old;
+        copyBtn.style.background = '';
+      }, 2500);
+    }
+    nsToast('PIX Copiado com Sucesso! 📋', 'Cole no app do seu banco para pagar.', 'success');
   };
 
   window.simulatePixPaid = async function() {
+    playUiSound('coin');
     const amt = parseFloat(document.getElementById('ns-deposit-val-input').value) || 50;
     const res = await state.confirmDeposit(amt);
     window.closeNsModal();
-    alert(`🎉 Depósito PIX de R$ ${amt.toFixed(2).replace('.', ',')} Aprovado no Banco de Dados!\nSeu novo saldo é R$ ${parseFloat(res.newBalance).toFixed(2).replace('.', ',')}.`);
+    nsToast(
+      'Depósito PIX Aprovado! 🎉',
+      `R$ ${amt.toFixed(2).replace('.', ',')} creditado na sua conta com sucesso!`,
+      'success'
+    );
   };
 
   window.openWithdrawModal = function() {
@@ -764,14 +919,20 @@
       proc.style.display = 'none';
       window.closeNsModal();
       if (res.success) {
-        alert(`✅ SAQUE CONCLUÍDO!\n\nR$ ${amt.toFixed(2).replace('.', ',')} enviado com sucesso via PIX para sua conta!\nProtocolo: ${res.protocol}\nSaldo restante: R$ ${parseFloat(res.newBalance).toFixed(2).replace('.', ',')}`);
+        playUiSound('coin');
+        nsToast(
+          'Saque Solicitado com Sucesso! 💸',
+          `R$ ${amt.toFixed(2).replace('.', ',')} enviado via PIX (${type}: ${key}). Protocolo: ${res.protocol}`,
+          'success'
+        );
       } else {
-        alert(res.error || 'Erro ao processar saque.');
+        nsToast('Falha no Saque', res.error || 'Erro ao processar saque.', 'error');
       }
     }, 2800);
   };
 
   window.openHistoryModal = async function() {
+    playUiSound('click');
     hideAllModals();
     const overlay = document.getElementById('ns-modal-overlay');
     const modal = document.getElementById('ns-modal-history');
@@ -807,6 +968,7 @@
   };
 
   window.openProfileModal = function() {
+    playUiSound('click');
     const user = state.getUser();
     if (!user) {
       window.openLoginModal();
@@ -818,7 +980,7 @@
 
     document.getElementById('ns-prof-name').textContent = user.name;
     document.getElementById('ns-prof-email').textContent = user.email;
-    document.getElementById('ns-prof-cpf').textContent = user.cpf;
+    document.getElementById('ns-prof-cpf').textContent = user.cpf || 'Não informado';
     document.getElementById('ns-prof-bal').textContent = `R$ ${parseFloat(user.balance).toFixed(2).replace('.', ',')}`;
 
     overlay.style.display = 'flex';
@@ -827,6 +989,7 @@
 
   window.openLoginModal = function(e) {
     if (e) e.preventDefault();
+    playUiSound('click');
     hideAllModals();
     const errEl = document.getElementById('ns-login-error-msg');
     if (errEl) errEl.style.display = 'none';
@@ -837,6 +1000,7 @@
 
   window.openRegisterModal = function(e) {
     if (e) e.preventDefault();
+    playUiSound('click');
     hideAllModals();
     const errEl = document.getElementById('ns-reg-error-msg');
     if (errEl) errEl.style.display = 'none';
@@ -861,13 +1025,18 @@
 
     if (res.success) {
       window.closeNsModal();
-      alert(`Bem-vindo(a) de volta, ${res.user.name.split(' ')[0]}!\nSeu saldo atual é R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')}.`);
+      playUiSound('coin');
+      nsToast(
+        `Bem-vindo(a) de volta, ${res.user.name.split(' ')[0]}!`,
+        `Seu saldo atual é R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')}`,
+        'success'
+      );
     } else {
       if (errEl) {
         errEl.textContent = res.error || 'Credenciais inválidas.';
         errEl.style.display = 'block';
       } else {
-        alert(res.error || 'Credenciais inválidas.');
+        nsToast('Erro ao Entrar', res.error || 'Credenciais inválidas.', 'error');
       }
     }
   };
@@ -891,17 +1060,24 @@
 
     if (res.success) {
       window.closeNsModal();
-      alert(`🎉 Conta registrada com sucesso no Banco de Dados!\n\nBem-vindo(a), ${res.user.name.split(' ')[0]}!\nVocê recebeu R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')} de saldo bônus para começar a lucrar!`);
+      playUiSound('coin');
+      nsToast(
+        'Conta Criada com Sucesso! 🎉',
+        `Parabéns, ${res.user.name.split(' ')[0]}! Você recebeu R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')} de saldo bônus para começar!`,
+        'success'
+      );
       // Abre o modal de início de partida com o saldo bônus disponível
-      if (typeof window.openBetModal === 'function') {
-        window.openBetModal();
-      }
+      setTimeout(() => {
+        if (typeof window.openBetModal === 'function') {
+          window.openBetModal();
+        }
+      }, 700);
     } else {
       if (errEl) {
         errEl.textContent = res.error || 'Erro ao realizar cadastro.';
         errEl.style.display = 'block';
       } else {
-        alert(res.error || 'Erro ao realizar cadastro.');
+        nsToast('Erro no Cadastro', res.error || 'Erro ao realizar cadastro.', 'error');
       }
     }
   };
@@ -909,23 +1085,90 @@
   window.handleLogout = async function() {
     await state.logout();
     window.closeNsModal();
-    alert('Você saiu da sua conta.');
+    playUiSound('click');
+    nsToast('Você Saiu da Conta', 'Sessão finalizada com sucesso.', 'info');
   };
 
-  // Manipulador do botão "JOGAR AGORA" -> Direciona diretamente para a criação de conta
+  // Máscaras de CPF e WhatsApp
+  function applyInputMasks() {
+    const cpfInput = document.getElementById('ns-reg-cpf');
+    if (cpfInput) {
+      cpfInput.addEventListener('input', (e) => {
+        let v = e.target.value.replace(/\D/g, '').substring(0, 11);
+        if (v.length > 9) v = v.replace(/^(\d{3})(\d{3})(\d{3})(\d{1,2})$/, '$1.$2.$3-$4');
+        else if (v.length > 6) v = v.replace(/^(\d{3})(\d{3})(\d{1,3})$/, '$1.$2.$3');
+        else if (v.length > 3) v = v.replace(/^(\d{3})(\d{1,3})$/, '$1.$2');
+        e.target.value = v;
+      });
+    }
+
+    const phoneInput = document.getElementById('ns-reg-phone');
+    if (phoneInput) {
+      phoneInput.addEventListener('input', (e) => {
+        let v = e.target.value.replace(/\D/g, '').substring(0, 11);
+        if (v.length > 6) v = v.replace(/^(\d{2})(\d{5})(\d{1,4})$/, '($1) $2-$3');
+        else if (v.length > 2) v = v.replace(/^(\d{2})(\d{1,5})$/, '($1) $2');
+        e.target.value = v;
+      });
+    }
+
+    const withdrawKey = document.getElementById('ns-withdraw-key-val');
+    const withdrawType = document.getElementById('ns-withdraw-key-type');
+    if (withdrawKey && withdrawType) {
+      withdrawKey.addEventListener('input', (e) => {
+        if (withdrawType.value === 'CPF') {
+          let v = e.target.value.replace(/\D/g, '').substring(0, 11);
+          if (v.length > 9) v = v.replace(/^(\d{3})(\d{3})(\d{3})(\d{1,2})$/, '$1.$2.$3-$4');
+          else if (v.length > 6) v = v.replace(/^(\d{3})(\d{3})(\d{1,3})$/, '$1.$2.$3');
+          else if (v.length > 3) v = v.replace(/^(\d{3})(\d{1,3})$/, '$1.$2');
+          e.target.value = v;
+        }
+      });
+    }
+  }
+
+  // Verificar gatilhos do jogo ao retornar para a home
+  function checkUrlAndStorageActions() {
+    try {
+      if (localStorage.getItem('openRegisterModal') === 'true') {
+        localStorage.removeItem('openRegisterModal');
+        setTimeout(() => window.openRegisterModal(), 350);
+      } else if (localStorage.getItem('openBetModal') === 'true') {
+        localStorage.removeItem('openBetModal');
+        setTimeout(() => {
+          const u = state.getUser();
+          if (u) {
+            window.openBetModal();
+          } else {
+            window.openRegisterModal();
+          }
+        }, 350);
+      }
+    } catch (_) {}
+  }
+
+  // Manipulador do botão "JOGAR AGORA" -> Inteligente:
+  // Se ainda não tiver conta/não estiver logado -> abre criação de conta direto!
+  // Se já estiver logado -> abre modal de aposta para correr imediatamente!
   window.handlePlayNowClick = function(e) {
     if (e && e.preventDefault) e.preventDefault();
-    window.openRegisterModal(e);
+    playUiSound('click');
+    const user = state.getUser();
+    if (!user) {
+      window.openRegisterModal(e);
+    } else {
+      window.openBetModal();
+    }
   };
 
   // --- 8. Vinculação de Botões Globais ---
   function bindActionButtons() {
-    // Todos os botões "JOGAR AGORA" direcionam para a criação da conta
+    // Todos os botões "JOGAR AGORA" acionam o fluxo inteligente (Cadastro se novo / Aposta se logado)
     const playBtns = document.querySelectorAll('.hp-showcase-btn--play, .promo-button, a[href*="jogar"], .hp-badge');
     playBtns.forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
-        window.openRegisterModal(e);
+        window.handlePlayNowClick(e);
       });
     });
 
