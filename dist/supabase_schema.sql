@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS public.users (
     phone VARCHAR(50),
     password_hash VARCHAR(255) NOT NULL,
     balance NUMERIC(12, 2) DEFAULT 0.00 NOT NULL,
-    bonus_balance NUMERIC(12, 2) DEFAULT 50.00 NOT NULL,
+    bonus_balance NUMERIC(12, 2) DEFAULT 0.00 NOT NULL,
     role VARCHAR(50) DEFAULT 'player' NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc', NOW()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc', NOW()) NOT NULL

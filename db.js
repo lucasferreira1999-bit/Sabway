@@ -30,8 +30,8 @@ db.exec(`
     phone TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     password_salt TEXT NOT NULL,
-    balance REAL NOT NULL DEFAULT 50.00,
-    bonus_balance REAL NOT NULL DEFAULT 50.00,
+    balance REAL NOT NULL DEFAULT 0.00,
+    bonus_balance REAL NOT NULL DEFAULT 0.00,
     pix_key TEXT DEFAULT '',
     pix_key_type TEXT DEFAULT 'CPF',
     avatar TEXT DEFAULT '/assets/pessoas/homens/h04.jpg',
@@ -108,7 +108,7 @@ function createUser({ name, email, cpf, phone, password }) {
   }
 
   const { hash, salt } = hashPassword(password);
-  const initialBalance = 50.00; // Saldo de boas-vindas
+  const initialBalance = 0.00; // Saldo inicial zerado (alteração apenas mediante pagamento)
 
   const stmt = db.prepare(`
     INSERT INTO users (uuid, name, email, cpf, phone, password_hash, password_salt, balance, bonus_balance, created_at, updated_at)
@@ -117,9 +117,6 @@ function createUser({ name, email, cpf, phone, password }) {
 
   const result = stmt.run(uuid, name, cleanEmail, cleanCpf, phone, hash, salt, initialBalance, initialBalance, now, now);
   const userId = result.lastInsertRowid;
-
-  // Registrar bônus no extrato
-  createTransaction(userId, 'bonus', initialBalance, 'Bônus de Cadastro (+100%)', 'Bônus creditado para sua primeira corrida');
 
   const user = getUserById(userId);
   const session = createSession(userId);

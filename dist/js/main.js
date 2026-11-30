@@ -560,7 +560,7 @@
             <img src="/assets/platform/logo.png" style="max-height:50px; margin:0 auto 8px;">
             <h2 style="font-size:22px; font-weight:800; color:#fff; margin:0;">Criar Conta do Jogo</h2>
             <div style="display:inline-block; background:rgba(0,232,122,0.15); border:1px solid #00e87a; color:#00e87a; font-size:11px; font-weight:800; padding:3px 10px; border-radius:20px; margin-top:6px;">
-              🎁 GANHE R$ 50,00 DE BÔNUS AO CADASTRAR
+              ⚡ CADASTRO 100% GRÁTIS &bull; ATIVAÇÃO VIA PIX
             </div>
           </div>
           <div id="ns-reg-error-msg" style="display:none; color:#ef4444; background:rgba(239,68,68,0.1); border:1px solid #ef4444; border-radius:8px; padding:10px; font-size:12px; font-weight:700; text-align:center; margin-bottom:14px;"></div>
@@ -739,6 +739,11 @@
       window.openRegisterModal();
       return;
     }
+    if (parseFloat(user.balance || 0) <= 0) {
+      nsToast('Saldo Zerado', 'Faça um depósito via PIX para carregar seu saldo e começar a jogar!', 'info');
+      window.openDepositModal();
+      return;
+    }
     hideAllModals();
     const overlay = document.getElementById('ns-modal-overlay');
     const modal = document.getElementById('ns-modal-bet');
@@ -797,7 +802,7 @@
     playUiSound('click');
     const user = state.getUser();
     if (!user) {
-      nsToast('Crie sua Conta Primeiro', 'Cadastre-se para depositar e receber +100% de bônus!', 'info');
+      nsToast('Crie sua Conta Primeiro', 'Cadastre-se para realizar seu primeiro depósito e jogar!', 'info');
       window.openRegisterModal();
       return;
     }
@@ -1063,13 +1068,13 @@
       playUiSound('coin');
       nsToast(
         'Conta Criada com Sucesso! 🎉',
-        `Parabéns, ${res.user.name.split(' ')[0]}! Você recebeu R$ ${parseFloat(res.user.balance).toFixed(2).replace('.', ',')} de saldo bônus para começar!`,
+        `Bem-vindo(a), ${res.user.name.split(' ')[0]}! Seu saldo atual é R$ 0,00. Faça um depósito via PIX para carregar sua conta e começar a jogar!`,
         'success'
       );
-      // Abre o modal de início de partida com o saldo bônus disponível
+      // Abre o modal de depósito para recarregar o saldo mediante pagamento
       setTimeout(() => {
-        if (typeof window.openBetModal === 'function') {
-          window.openBetModal();
+        if (typeof window.openDepositModal === 'function') {
+          window.openDepositModal();
         }
       }, 700);
     } else {
@@ -1157,7 +1162,12 @@
     if (!user) {
       window.openRegisterModal(e);
     } else {
-      window.openBetModal();
+      if (parseFloat(user.balance || 0) > 0) {
+        window.openBetModal();
+      } else {
+        nsToast('Saldo Zerado', 'Faça um depósito via PIX para carregar sua conta e começar a jogar!', 'info');
+        window.openDepositModal();
+      }
     }
   };
 

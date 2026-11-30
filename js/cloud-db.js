@@ -139,7 +139,7 @@
           phone: (phone || '').trim(),
           password_hash: password, // Para ambiente client-side
           balance: 0.00,
-          bonus_balance: 50.00, // Bônus de boas-vindas
+          bonus_balance: 0.00,
           role: 'player'
         };
 
@@ -157,16 +157,6 @@
         const inserted = await insertRes.json();
         const user = Array.isArray(inserted) ? inserted[0] : inserted;
 
-        // Registrar transação de bônus de boas-vindas
-        await this.addTransaction({
-          userId: user.id,
-          userUuid: user.uuid,
-          type: 'bonus',
-          amount: 50.00,
-          status: 'concluido',
-          details: 'Bônus de Cadastro Inicial'
-        });
-
         return {
           success: true,
           user: {
@@ -177,7 +167,7 @@
             cpf: user.cpf,
             phone: user.phone,
             balance: parseFloat(user.balance) || 0,
-            bonus_balance: parseFloat(user.bonus_balance) || 50,
+            bonus_balance: parseFloat(user.bonus_balance) || 0,
             token: 'cld_' + (user.uuid || user.id) + '_' + Date.now()
           }
         };

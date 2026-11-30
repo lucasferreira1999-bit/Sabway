@@ -21,7 +21,7 @@
     maxBet: 500,
     minDeposit: 20,
     minWithdraw: 20,
-    welcomeBonus: 50.00
+    welcomeBonus: 0.00
   };
 
   class StateManager {
@@ -174,19 +174,12 @@
           email: email || 'usuario@netsubwaybr.com',
           cpf: cpf || '000.000.000-00',
           phone: phone || '(11) 98888-7777',
-          balance: DEFAULT_SETTINGS.welcomeBonus,
-          bonus_balance: DEFAULT_SETTINGS.welcomeBonus,
+          balance: 0.00,
+          bonus_balance: 0.00,
           avatar: '/assets/pessoas/homens/h04.jpg',
           created_at: new Date().toISOString()
         };
         this.setUser(fallbackUser, 'local_token_' + fallbackUser.id);
-        this.addTransaction({
-          type: 'bonus',
-          title: 'Bônus de Cadastro (+100%)',
-          amount: DEFAULT_SETTINGS.welcomeBonus,
-          status: 'concluido',
-          details: 'Bônus creditado para sua primeira corrida'
-        });
         return { success: true, user: fallbackUser, offline: true };
       }
     }
@@ -232,7 +225,8 @@
             email: identifier,
             cpf: '000.000.000-00',
             phone: '(11) 99999-9999',
-            balance: 50.00,
+            balance: 0.00,
+            bonus_balance: 0.00,
             avatar: '/assets/pessoas/homens/h02.webp'
           };
         }
