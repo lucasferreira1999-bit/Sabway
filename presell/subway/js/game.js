@@ -209,7 +209,7 @@
 						((e = RegExp("[?&]" + "ab" + "=([^&]*)").exec(window.location.search)) &&
 							decodeURIComponent(e[1].replace(/\+/g, " "))) ||
 						"v2")
-				return "/presell/subway/js/set.js"
+				return "js/set.js"
 			})(),
 			i = document.createElement("script")
 		i.setAttribute("src", r),

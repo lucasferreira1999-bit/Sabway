@@ -7,6 +7,8 @@
 (function() {
   'use strict';
 
+  const __NS_BASE = window.__NS_BASE || ((window.location.pathname === '/Sabway' || window.location.pathname.indexOf('/Sabway/') === 0) ? '/Sabway' : '');
+
   function initDbAdmin() {
     createAdminTriggerButton();
     createAdminModal();
@@ -328,7 +330,7 @@
     // 2. Se vazio, tentar do backend Node SQLite se acessível
     if (users.length === 0) {
       try {
-        const res = await fetch('/api/admin/users');
+        const res = await fetch(__NS_BASE + '/api/admin/users');
         if (res.ok) {
           const data = await res.json();
           if (data.success && Array.isArray(data.users)) {

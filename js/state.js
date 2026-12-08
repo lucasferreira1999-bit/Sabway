@@ -6,6 +6,8 @@
 (function(window) {
   'use strict';
 
+  const __NS_BASE = window.__NS_BASE || ((window.location.pathname === '/Sabway' || window.location.pathname.indexOf('/Sabway/') === 0) ? '/Sabway' : '');
+
   const STORAGE_KEYS = {
     USER: 'ns_current_user',
     TOKEN: 'auth_token',
@@ -97,7 +99,7 @@
 
       // 2. Tentar sincronizar via backend local SQLite se ativo
       try {
-        const res = await fetch('/api/auth/me', {
+        const res = await fetch(__NS_BASE + '/api/auth/me', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (res.ok) {
@@ -121,7 +123,7 @@
       if (!token) return;
 
       try {
-        const res = await fetch('/api/wallet/transactions', {
+        const res = await fetch(__NS_BASE + '/api/wallet/transactions', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (res.ok) {
@@ -151,7 +153,7 @@
 
       // 2. Se não estiver no Supabase, tentar o backend local SQLite
       try {
-        const res = await fetch('/api/auth/register', {
+        const res = await fetch(__NS_BASE + '/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name, email, cpf, phone, password })
@@ -176,7 +178,7 @@
           phone: phone || '(11) 98888-7777',
           balance: 0.00,
           bonus_balance: 0.00,
-          avatar: '/assets/pessoas/homens/h04.jpg',
+          avatar: __NS_BASE + '/assets/pessoas/homens/h04.jpg',
           created_at: new Date().toISOString()
         };
         this.setUser(fallbackUser, 'local_token_' + fallbackUser.id);
@@ -201,7 +203,7 @@
 
       // 2. Se não estiver no Supabase, tentar o backend local SQLite
       try {
-        const res = await fetch('/api/auth/login', {
+        const res = await fetch(__NS_BASE + '/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: identifier, password })
@@ -227,7 +229,7 @@
             phone: '(11) 99999-9999',
             balance: 0.00,
             bonus_balance: 0.00,
-            avatar: '/assets/pessoas/homens/h02.webp'
+            avatar: __NS_BASE + '/assets/pessoas/homens/h02.webp'
           };
         }
         this.setUser(user, 'local_token');
@@ -239,7 +241,7 @@
       const token = this.getToken();
       if (token) {
         try {
-          fetch('/api/auth/logout', {
+          fetch(__NS_BASE + '/api/auth/logout', {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` }
           }).catch(() => {});
@@ -346,7 +348,7 @@
       // Se servidor local responder, sincroniza
       if (token) {
         try {
-          await fetch('/api/wallet/deposit', {
+          await fetch(__NS_BASE + '/api/wallet/deposit', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -384,7 +386,7 @@
       const token = this.getToken();
       if (token) {
         try {
-          await fetch('/api/wallet/withdraw', {
+          await fetch(__NS_BASE + '/api/wallet/withdraw', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -430,7 +432,7 @@
       const token = this.getToken();
       if (token) {
         try {
-          fetch('/api/games/subway/bet', {
+          fetch(__NS_BASE + '/api/games/subway/bet', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -487,7 +489,7 @@
         const token = this.getToken();
         if (token) {
           try {
-            fetch('/api/games/subway/win', {
+            fetch(__NS_BASE + '/api/games/subway/win', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',

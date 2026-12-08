@@ -161,14 +161,15 @@ class GameSessionControl {
         
         // Determinar URL baseado no tipo de jogo
         const currentUrl = window.location.href;
-        let redirectUrl = '/';
+        const base = window.__NS_BASE || ((window.location.pathname === '/Sabway' || window.location.pathname.indexOf('/Sabway/') === 0) ? '/Sabway' : '');
+        let redirectUrl = base + '/';
         
         if (currentUrl.includes('/presell/')) {
             // Para presell, voltar para lista de jogos ou home
-            redirectUrl = '/';
+            redirectUrl = base + '/';
         } else if (currentUrl.includes('/play/')) {
             // Para jogo real, voltar para seleção de jogo
-            redirectUrl = '/games/subway';
+            redirectUrl = base + '/games/subway';
         }
 
         // Limpar sessão antes de redirecionar

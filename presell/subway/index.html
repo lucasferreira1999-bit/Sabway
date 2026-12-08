@@ -2,15 +2,21 @@
 <html lang="pt-br">
 
 <head>
-    <script src="/js/cloud-db.js"></script>
-    <script src="/js/state.js"></script>
+    <script>
+      window.__NS_BASE = (function() {
+        var p = window.location.pathname || '/';
+        return (p === '/Sabway' || p.indexOf('/Sabway/') === 0) ? '/Sabway' : '';
+      })();
+    </script>
+    <script src="../../js/cloud-db.js"></script>
+    <script src="../../js/state.js"></script>
     <!-- Fontes premium para o modal de vitória GV -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Poppins:wght@600;700;800;900&display=swap" rel="stylesheet">
     <!-- i18n helpers (window.gmoney / window.gsymbol) — moeda do clone. Same-origin: serve de /play e /presell.
          ?v=2: fura o cache immutable de 1 ano do navegador (bumpar junto com os outros). -->
-    <script src="/play/subway/game-i18n.js?v=3"></script>
+    <script src="../../play/subway/game-i18n.js?v=3"></script>
     <!-- IDIOMA/TEXTOS do jogo Phaser vêm do SERVIDOR: /api/game-lang/subway
          monta o dicionário em TEMPO REAL (idioma do clone lido do BANCO +
          textos editados no painel), com ETag+no-cache. Mesmo fix do /play.
@@ -18,7 +24,7 @@
     <script>
     (function () {
       try {
-        var LANG_API = '/api/game-lang/subway?src=presell';
+        var LANG_API = (window.__NS_BASE || '') + '/api/game-lang/subway?src=presell';
         // FAIL-OPEN: a rota só é usada DEPOIS de provar que devolve JSON
         // (probe abaixo). Rota ausente/quebrada — inclusive o catch-all do
         // Laravel devolvendo HTML com 200 — deixa o jogo nos estáticos, como
@@ -290,10 +296,11 @@
 
         async function getData() {
             let data = null;
+            const nsBase = window.__NS_BASE || '';
             try {
-                data = await fetchApi('/api/config/subway/demo');
+                data = await fetchApi(nsBase + '/api/config/subway/demo');
                 if (!data) {
-                    data = await fetchApi('/api/config-subway-demo.json');
+                    data = await fetchApi(nsBase + '/api/config-subway-demo.json');
                 }
             } catch (err) {
                 console.warn('Falha na chamada da API de config, utilizando fallback nativo.', err);
@@ -378,23 +385,23 @@
             
             // Carregar controle de sessão primeiro
             const sessionControl = document.createElement('script');
-            sessionControl.src = '/presell/subway/game-session-control.js?v=' + new Date().getTime();
+            sessionControl.src = 'game-session-control.js?v=' + new Date().getTime();
             sessionControl.onload = function() {
                 console.log('Game Session Control carregado...');
                 
                 // Carregar advanced speed injector
                 const advancedInjector = document.createElement('script');
-                advancedInjector.src = '/presell/subway/advanced-speed-injector.js?v=' + new Date().getTime();
+                advancedInjector.src = 'advanced-speed-injector.js?v=' + new Date().getTime();
                 advancedInjector.onload = function() {
                     console.log('Advanced Speed Injector carregado...');
                     
                     // Carregar speed injector normal
                     const speedInjector = document.createElement('script');
-                    speedInjector.src = '/presell/subway/speed-injector.js?v=' + new Date().getTime();
+                    speedInjector.src = 'speed-injector.js?v=' + new Date().getTime();
                     speedInjector.onload = function() {
                         console.log('Speed Injector carregado, iniciando boot...');
                         const script = document.createElement('script');
-                        script.src = '/presell/subway/js/boot.js?v=' + new Date().getTime();
+                        script.src = 'js/boot.js?v=' + new Date().getTime();
                         document.head.appendChild(script);
                     };
                     document.head.appendChild(speedInjector);
@@ -449,7 +456,7 @@
             //    antigo /presell/... que caía em 404→redirect→render da home.
             //    Body JSON pra casar com o Content-Type que fetchApi seta.
             try {
-                fetchApi('/api/presell/games/subway/win', 'POST', JSON.stringify({ ganho: valor }));
+                fetchApi((window.__NS_BASE || '') + '/api/presell/games/subway/win', 'POST', JSON.stringify({ ganho: valor }));
             } catch (_) {}
         }
 
@@ -474,7 +481,7 @@
 
             // 3) Analytics em background (fire-and-forget) — rota pública REAL.
             try {
-                fetchApi('/api/presell/games/subway/lost', 'POST', JSON.stringify({}));
+                fetchApi((window.__NS_BASE || '') + '/api/presell/games/subway/lost', 'POST', JSON.stringify({}));
             } catch (_) {}
         }
 
@@ -786,7 +793,7 @@
 
             // Obter parâmetros de afiliado da URL atual
             const params = buildForwardParams();
-            let homeUrl = '/';
+            let homeUrl = (window.__NS_BASE || '') + '/';
 
             const paramsString = params.toString();
             if (paramsString) {
@@ -812,7 +819,7 @@
 
             // Preserva UTMs/afiliado
             const params = buildForwardParams();
-            let homeUrl = '/';
+            let homeUrl = (window.__NS_BASE || '') + '/';
             const paramsString = params.toString();
             if (paramsString) {
                 homeUrl += `?${paramsString}`;
@@ -839,7 +846,7 @@
             });
             const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
             const qs = params.toString();
-            window.location.href = '/' + (qs ? '?' + qs : '');
+            window.location.href = (window.__NS_BASE || '') + '/' + (qs ? '?' + qs : '');
         }
 
         // Voltar ao início + ABRIR modal de registro (loseModal — demo deslogado)
@@ -854,7 +861,7 @@
             try { localStorage.setItem('demo_ended_at', String(Date.now())); } catch (e) {}
             const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
             const qs = params.toString();
-            window.location.href = '/' + (qs ? '?' + qs : '');
+            window.location.href = (window.__NS_BASE || '') + '/' + (qs ? '?' + qs : '');
         }
 
         // Voltar ao início + ABRIR modal de depósito (loseLoggedModal — real logado)
@@ -867,7 +874,7 @@
             try { localStorage.setItem('openDepositModal', 'true'); } catch (e) {}
             const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
             const qs = params.toString();
-            window.location.href = '/' + (qs ? '?' + qs : '');
+            window.location.href = (window.__NS_BASE || '') + '/' + (qs ? '?' + qs : '');
         }
 
         // Voltar ao início + abrir painel/modal de aposta (winLoggedModal — real ganhou e quer jogar de novo)
@@ -879,7 +886,7 @@
             try { localStorage.setItem('openBetModal', 'true'); } catch (e) {}
             const params = (typeof buildForwardParams === 'function') ? buildForwardParams() : new URLSearchParams();
             const qs = params.toString();
-            window.location.href = '/' + (qs ? '?' + qs : '');
+            window.location.href = (window.__NS_BASE || '') + '/' + (qs ? '?' + qs : '');
         }
 
         function depositAndPlay() {
@@ -898,7 +905,7 @@
             
             // Obter parâmetros de afiliado da URL atual
             const params = buildForwardParams();
-            let homeUrl = '/';
+            let homeUrl = (window.__NS_BASE || '') + '/';
 
             const paramsString = params.toString();
             if (paramsString) {
@@ -1121,10 +1128,10 @@
         getData()
     </script>
 
-    <script src="/presell/subway/js/game.js?v=20260505-1" async></script>
+    <script src="js/game.js?v=20260505-1" async></script>
 
     <title>Subway Cash</title>
-    <link rel="icon" href="/assets/games/subway/icon.png" type="image/png">
+    <link rel="icon" href="../../assets/games/subway/icon.png" type="image/png">
 
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -1132,7 +1139,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <link rel="manifest" href="/presell/subway/subwaysurfers.webmanifest">
+    <link rel="manifest" href="subwaysurfers.webmanifest">
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
     <meta name="robots" content="noindex,nofollow" />
@@ -2352,7 +2359,7 @@
         <h1 class="dot two">.</h1>
         <h1 class="dot three">.</h1>
     </div>
-    <script src="/presell/subway/js/loading.js"></script>
+    <script src="js/loading.js"></script>
 
     <div id="moneyOverlay" class="hud-hidden-until-start">
         <span class="mo-rs">R$</span><span class="mo-val">0,00</span>
@@ -2381,7 +2388,7 @@
         <span class="gv-coin gv-coin--bl"></span>
 
         <div class="gv-content">
-            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+            <img src="../../assets/platform/logo.png" alt="Logo" class="gv-logo">
 
             <h1 class="gv-title" data-i18n-html="demo_couldwin_title">Você poderia<br>ter ganho</h1>
 
@@ -2447,7 +2454,7 @@
         <span class="gv-coin gv-coin--bl"></span>
 
         <div class="gv-content">
-            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+            <img src="../../assets/platform/logo.png" alt="Logo" class="gv-logo">
 
             <div class="gv-title-pill" data-i18n="lose_title">Você estava quase lá!</div>
 
@@ -2516,7 +2523,7 @@
         <span class="gv-coin gv-coin--bl"></span>
 
         <div class="gv-content">
-            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+            <img src="../../assets/platform/logo.png" alt="Logo" class="gv-logo">
 
             <h1 class="gv-title" data-i18n="win_title">Você ganhou</h1>
 
@@ -2561,7 +2568,7 @@
         <span class="gv-coin gv-coin--bl"></span>
 
         <div class="gv-content">
-            <img src="/assets/platform/logo.png" alt="Logo" class="gv-logo">
+            <img src="../../assets/platform/logo.png" alt="Logo" class="gv-logo">
 
             <div class="gv-title-pill" data-i18n="lose_title">Você estava quase lá!</div>
 

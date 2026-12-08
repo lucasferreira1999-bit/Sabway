@@ -7,6 +7,7 @@
 (function() {
   'use strict';
 
+  const __NS_BASE = window.__NS_BASE || ((window.location.pathname === '/Sabway' || window.location.pathname.indexOf('/Sabway/') === 0) ? '/Sabway' : '');
   const state = window.NetSubwayState;
 
   // --- 1. Inicialização de Elementos Dinâmicos ---
@@ -149,7 +150,7 @@
             SACAR
           </button>
           <div onclick="window.openProfileModal()" style="display:flex; align-items:center; gap:7px; cursor:pointer; padding:4px 10px; border-radius:12px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); transition:all 0.2s;">
-            <img src="${user.avatar || '/assets/pessoas/homens/h04.jpg'}" style="width:28px; height:28px; border-radius:50%; border:1.5px solid #00e87a; object-fit:cover;">
+            <img src="${user.avatar ? (user.avatar.charAt(0) === '/' ? __NS_BASE + user.avatar : user.avatar) : __NS_BASE + '/assets/pessoas/homens/h04.jpg'}" style="width:28px; height:28px; border-radius:50%; border:1.5px solid #00e87a; object-fit:cover;">
             <span style="font-size:12px; font-weight:700; color:#fff; max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${user.name.split(' ')[0]}</span>
           </div>
         `;
@@ -169,7 +170,7 @@
             <span style="background:#00e87a; color:#051408; font-weight:900; font-size:11px; width:16px; height:16px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; line-height:1;">+</span>
           </div>
           <div onclick="window.openProfileModal()" style="cursor:pointer; display:flex; align-items:center;">
-            <img src="${user.avatar || '/assets/pessoas/homens/h04.jpg'}" style="width:30px; height:30px; border-radius:50%; border:2px solid #00e87a; object-fit:cover;">
+            <img src="${user.avatar ? (user.avatar.charAt(0) === '/' ? __NS_BASE + user.avatar : user.avatar) : __NS_BASE + '/assets/pessoas/homens/h04.jpg'}" style="width:30px; height:30px; border-radius:50%; border:2px solid #00e87a; object-fit:cover;">
           </div>
         `;
         mobileContainer.appendChild(mobileBar);
@@ -240,13 +241,13 @@
 
   // --- 4. Prova Social Flutuante (Toast) ---
   const winners = [
-    { name: 'Antonio D.', loc: 'Recife, PE', val: 'R$ 1.309,71', img: '/assets/pessoas/homens/h04.jpg' },
-    { name: 'Juliana M.', loc: 'Campinas, SP', val: 'R$ 845,00', img: '/assets/pessoas/mulheres/m01.jpg' },
-    { name: 'Lucas P.', loc: 'Rio de Janeiro, RJ', val: 'R$ 530,00', img: '/assets/pessoas/homens/h02.webp' },
-    { name: 'Camila F.', loc: 'Curitiba, PR', val: 'R$ 1.120,50', img: '/assets/pessoas/mulheres/m04.jpg' },
-    { name: 'Rodrigo S.', loc: 'Fortaleza, CE', val: 'R$ 750,00', img: '/assets/pessoas/homens/h05.jpeg' },
-    { name: 'Beatriz L.', loc: 'Belo Horizonte, MG', val: 'R$ 960,25', img: '/assets/pessoas/mulheres/m05.jpg' },
-    { name: 'Gabriel K.', loc: 'Salvador, BA', val: 'R$ 2.450,00', img: '/assets/pessoas/homens/h09.jpg' }
+    { name: 'Antonio D.', loc: 'Recife, PE', val: 'R$ 1.309,71', img: __NS_BASE + '/assets/pessoas/homens/h04.jpg' },
+    { name: 'Juliana M.', loc: 'Campinas, SP', val: 'R$ 845,00', img: __NS_BASE + '/assets/pessoas/mulheres/m01.jpg' },
+    { name: 'Lucas P.', loc: 'Rio de Janeiro, RJ', val: 'R$ 530,00', img: __NS_BASE + '/assets/pessoas/homens/h02.webp' },
+    { name: 'Camila F.', loc: 'Curitiba, PR', val: 'R$ 1.120,50', img: __NS_BASE + '/assets/pessoas/mulheres/m04.jpg' },
+    { name: 'Rodrigo S.', loc: 'Fortaleza, CE', val: 'R$ 750,00', img: __NS_BASE + '/assets/pessoas/homens/h05.jpeg' },
+    { name: 'Beatriz L.', loc: 'Belo Horizonte, MG', val: 'R$ 960,25', img: __NS_BASE + '/assets/pessoas/mulheres/m05.jpg' },
+    { name: 'Gabriel K.', loc: 'Salvador, BA', val: 'R$ 2.450,00', img: __NS_BASE + '/assets/pessoas/homens/h09.jpg' }
   ];
 
   let toastIdx = 0;
@@ -491,7 +492,7 @@
         <div id="ns-modal-profile" class="ns-modal-card" style="display:none; max-width:420px;">
           <button class="ns-modal-close" onclick="window.closeNsModal()">&times;</button>
           <div style="text-align:center; margin-bottom:18px;">
-            <img id="ns-prof-avatar" src="/assets/pessoas/homens/h04.jpg" style="width:70px; height:70px; border-radius:50%; border:2px solid #00e87a; margin:0 auto 10px; object-fit:cover;">
+            <img id="ns-prof-avatar" src="${__NS_BASE}/assets/pessoas/homens/h04.jpg" style="width:70px; height:70px; border-radius:50%; border:2px solid #00e87a; margin:0 auto 10px; object-fit:cover;">
             <h2 id="ns-prof-name" style="font-size:20px; font-weight:800; color:#fff; margin:0;">Jogador VIP</h2>
             <span style="display:inline-block; background:rgba(0,232,122,0.15); border:1px solid #00e87a; color:#00e87a; font-size:11px; font-weight:700; padding:2px 10px; border-radius:12px; margin-top:4px;">STATUS: CONTA VERIFICADA</span>
           </div>
@@ -529,7 +530,7 @@
         <div id="ns-modal-login" class="ns-modal-card" style="display:none; max-width:400px;">
           <button class="ns-modal-close" onclick="window.closeNsModal()">&times;</button>
           <div style="text-align:center; margin-bottom:20px;">
-            <img src="/assets/platform/logo.png" style="max-height:55px; margin:0 auto 10px;">
+            <img src="${__NS_BASE}/assets/platform/logo.png" style="max-height:55px; margin:0 auto 10px;">
             <h2 style="font-size:22px; font-weight:800; color:#fff; margin:0;">Acessar Conta</h2>
             <p style="font-size:13px; color:#9ca3af; margin-top:4px;">Entre para jogar e gerenciar seus lucros</p>
           </div>
@@ -557,7 +558,7 @@
         <div id="ns-modal-register" class="ns-modal-card" style="display:none; max-width:420px;">
           <button class="ns-modal-close" onclick="window.closeNsModal()">&times;</button>
           <div style="text-align:center; margin-bottom:16px;">
-            <img src="/assets/platform/logo.png" style="max-height:50px; margin:0 auto 8px;">
+            <img src="${__NS_BASE}/assets/platform/logo.png" style="max-height:50px; margin:0 auto 8px;">
             <h2 style="font-size:22px; font-weight:800; color:#fff; margin:0;">Criar Conta do Jogo</h2>
             <div style="display:inline-block; background:rgba(0,232,122,0.15); border:1px solid #00e87a; color:#00e87a; font-size:11px; font-weight:800; padding:3px 10px; border-radius:20px; margin-top:6px;">
               ⚡ CADASTRO 100% GRÁTIS &bull; ATIVAÇÃO VIA PIX
@@ -790,12 +791,12 @@
 
     // Aposta aceita com sucesso! Redirecionar para o jogo
     window.closeNsModal();
-    window.location.href = '/presell/subway/index.html';
+    window.location.href = __NS_BASE + '/presell/subway/index.html';
   };
 
   window.startDemoRun = function() {
     window.closeNsModal();
-    window.location.href = '/presell/subway/index.html';
+    window.location.href = __NS_BASE + '/presell/subway/index.html';
   };
 
   window.openDepositModal = function() {

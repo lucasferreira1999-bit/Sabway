@@ -86,9 +86,9 @@ function initApp()
     // entrava em outra partida em vez da tela de cadastro — sintoma de presell
     // VELHO preso no cache do aparelho (o fluxo atual no index.html já está certo).
     // Este bump força todos a re-baixarem os bundles atuais e zera o cache stale.
-    loadScript('/presell/subway/js/dependencies.bundle.js?v=3', function() {
+    loadScript('js/dependencies.bundle.js?v=3', function() {
         console.log('Dependências carregadas, carregando jogo principal...');
-        loadScript(window.MAIN ? window.MAIN : '/presell/subway/js/index.js?v=3');
+        loadScript(window.MAIN ? window.MAIN : 'js/index.js?v=3');
     });
 }
 
